@@ -1,0 +1,24 @@
+# Godot
+.godot/
+*.import.tmp
+export_credentials.cfg
+android/
+build/
+
+# Плагин OpenXR Vendors скачивается скриптом tools/fetch_addons.sh (бинарники ~50 МБ)
+addons/godotopenxrvendors/
+
+# Ключи подписи никогда не коммитим
+*.keystore
+*.jks
+keystore/
+secrets/
+
+# Python
+__pycache__/
+.venv/
+
+.DS_Store
+
+# Кэш загрузок
+.addon_cache/

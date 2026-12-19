@@ -1,0 +1,110 @@
+class_name SaveSchema
+extends RefCounted
+## Схема сохранения прогресса и миграции между её версиями.
+##
+## Каждая версия схемы описана функцией _migrate_N_to_N+1. Сохранение старой
+## версии последовательно проходит все шаги. Логика не зависит от сцены и
+## покрыта тестами (tests/unit/test_save_schema.gd).
+
+const CURRENT_VERSION := 1
+
+
+static func default_settings() -> Dictionary:
+	return {
+		"katana_grip_mode": "two",      # "one" — одна рука, "two" — две руки
+		"grip_pitch_deg": 0.0,          # поправка угла хвата относительно контроллера
+		"refresh_rate": 90,             # 90 или 120 Гц
+		"haptics": 1.0,                 # сила вибрации 0..1
+		"volume_master": 0.9,
+		"volume_sfx": 1.0,
+		"volume_swoosh": 1.0,
+		"hall": "dojo",                 # "dojo" или "euro"
+		"mirror": true,
+		"snap_turn": true,
+		"show_ghost": true,
+		"katana_variant": "katana",     # "katana", "bokken", "iaito"
+		"glaive_variant": "glaive",     # "glaive", "glaive_hook"
+		"slow_motion": 1.0,
+	}
+
+
+static func default_profile() -> Dictionary:
+	return {
+		"calibrated": false,
+		"height": 1.75,
+		"arm_length": 0.0,        # 0 — оценивается по росту
+		"shoulder_width": 0.0,
+		"left_handed": false,
+		"name": "Ученик",
+	}
+
+
+static func default_data() -> Dictionary:
+	return {
+		"schema_version": CURRENT_VERSION,
+		"settings": default_settings(),
+		"profile": default_profile(),
+		"stats": {},        # id техники -> статистика
+		"history": [],      # журнал попыток (ограничен по длине)
+		"plan": {},         # интервальные повторения
+		"custom_techniques": [],
+	}
+
+
+## Приводит произвольный словарь (в том числе от старой версии) к текущей схеме.
+## Возвращает новый словарь; исходный не меняется.
+static func migrate(raw: Dictionary) -> Dictionary:
+	var data: Dictionary = raw.duplicate(true)
+	var version: int = int(data.get("schema_version", 0))
+	if version > CURRENT_VERSION:
+		push_warning("Сохранение от более новой версии (%d), читаю как есть" % version)
+		return _fill_defaults(data)
+	while version < CURRENT_VERSION:
+		match version:
+			0:
+				data = _migrate_0_to_1(data)
+			_:
+				push_error("Нет миграции с версии %d" % version)
+				return default_data()
+		version += 1
+		data["schema_version"] = version
+	return _fill_defaults(data)
+
+
+## Версия 0 — прототип: настройки и профиль лежали в корне словаря.
+static func _migrate_0_to_1(data: Dictionary) -> Dictionary:
+	var out := default_data()
+	var settings: Dictionary = out["settings"]
+	var profile: Dictionary = out["profile"]
+	for key in settings.keys():
+		if data.has(key):
+			settings[key] = data[key]
+	for key in profile.keys():
+		if data.has(key):
+			profile[key] = data[key]
+	if data.has("stats") and data["stats"] is Dictionary:
+		out["stats"] = data["stats"]
+	return out
+
+
+## Добавляет недостающие ключи значениями по умолчанию и чинит типы.
+static func _fill_defaults(data: Dictionary) -> Dictionary:
+	var defaults := default_data()
+	for key in defaults.keys():
+		if not data.has(key) or typeof(data[key]) != typeof(defaults[key]):
+			data[key] = defaults[key]
+	for section in ["settings", "profile"]:
+		var d: Dictionary = defaults[section]
+		var s: Dictionary = data[section]
+		for key in d.keys():
+			if not s.has(key):
+				s[key] = d[key]
+			elif typeof(s[key]) != typeof(d[key]):
+				# JSON превращает целые в float — это допустимо для чисел
+				var both_numbers := (typeof(s[key]) in [TYPE_INT, TYPE_FLOAT]) and (typeof(d[key]) in [TYPE_INT, TYPE_FLOAT])
+				if both_numbers:
+					s[key] = int(s[key]) if typeof(d[key]) == TYPE_INT else float(s[key])
+				else:
+					s[key] = d[key]
+	data["schema_version"] = CURRENT_VERSION
+	return data
