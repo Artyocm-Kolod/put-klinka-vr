@@ -16,6 +16,7 @@ var stage: Node3D
 var body: Mannequin
 var blade: MeshInstance3D
 var trail: BladeTrail
+var marks: GripMarks             # места рук на древке, только у глефы
 var caption: Label3D
 var caption_text := ""           # урок показывает здесь подсказки; пусто — подпись к показу
 var _prints: Node3D
@@ -35,6 +36,9 @@ func setup(m: BodyMetrics, s: WeaponSpec) -> void:
 	blade.material_override = WeaponMaterials.get_mat("ghost_instructor")
 	blade.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	stage.add_child(blade)
+	if s.free_grip:
+		marks = GripMarks.new()
+		blade.add_child(marks)
 	trail = BladeTrail.new()
 	stage.add_child(trail)
 	_prints = Node3D.new()
@@ -96,6 +100,8 @@ func tick(delta: float) -> void:
 func apply_pose() -> void:
 	var p := technique.sample(player.time, metrics)
 	blade.transform = p.weapon
+	if marks:
+		marks.show_grips(p.grips)
 	trail.set_now(player.time)
 	var l: Vector3 = p.feet[0]
 	var r: Vector3 = p.feet[1]

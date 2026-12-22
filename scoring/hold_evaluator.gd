@@ -12,11 +12,13 @@ var info: Dictionary = {"q": 0.0, "hint": ""}
 var _sum := 0.0
 var _time := 0.0
 var _height := 1.75
+var _tol := 1.0
 
 
 func setup(ref: ReferenceTrack, m: BodyMetrics) -> void:
 	target = ref.frames.back()
 	_height = m.height
+	_tol = ref.spec.reach_k
 	reset()
 
 
@@ -31,8 +33,8 @@ func reset() -> void:
 func feed(f: ReferenceTrack.Frame, delta: float) -> bool:
 	if done:
 		return false
-	info = PoseCheck.compare(f, target, _height)
-	if float(info["q"]) >= PASS_Q and f.speed < 0.4:
+	info = PoseCheck.compare(f, target, _height, _tol)
+	if float(info["q"]) >= PASS_Q and f.speed < 0.4 * _tol:
 		held += delta
 		_sum += float(info["q"]) * delta
 		_time += delta

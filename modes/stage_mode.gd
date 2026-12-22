@@ -70,6 +70,32 @@ func held_weapon() -> Weapon:
 	return null
 
 
+## Где руки ученика на древке: сторона -> место на оси. У катаны пусто.
+func held_grips(w: Weapon) -> Dictionary:
+	var out := {}
+	if w and w.spec.free_grip:
+		for s in w.holders:
+			out[s] = float(w.holders[s]["u"])
+	return out
+
+
+## Сменить вид оружия на ходу (урок катаны -> урок глефы).
+func switch_weapon(kind: String) -> void:
+	if kind == weapon_kind:
+		return
+	weapon_kind = kind
+	var grab: GrabController = app.get("grab")
+	for s in [HandState.LEFT, HandState.RIGHT]:
+		grab.release(s)
+	_load_setup()
+	offer_sword()
+
+
+## Как называть оружие в подсказках.
+func weapon_word() -> String:
+	return "глефу" if weapon_kind == "glaive" else "меч"
+
+
 func find_sword() -> Weapon:
 	for w: Weapon in app.get("weapons"):
 		if is_instance_valid(w) and suits(w):

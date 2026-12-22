@@ -1,6 +1,6 @@
 extends Node
 ## Снимки режимов глазами ученика (бот вместо шлема).
-## godot --path . --xr-mode off res://tools/dev/lesson_shots.tscn -- <папка> [menus,lesson,suburi,cutting]
+## godot --path . --xr-mode off res://tools/dev/lesson_shots.tscn -- <папка> [menus,lesson,suburi,cutting,glaive]
 
 var out_dir := "user://lesson"
 var app: Node3D
@@ -146,3 +146,40 @@ func _suburi() -> void:
 	await _wait(0.1)
 	await _shot("s2_done")
 	m.panel.viewport.get_texture().get_image().save_png(out_dir.path_join("s3_panel.png"))
+
+
+func _glaive() -> void:
+	app.start_lesson("g_cut_diag_right")
+	await _wait(0.1)
+	var l := app.mode as LessonMode
+	await _shot("g0_offer")
+	await bot.grab_sword()
+	bot.use("g_cut_diag_right")
+	l.instructor.player.playing = false
+	l.instructor.player.time = 1.5
+	await _wait(0.05)
+	await _shot("g1_demo")
+	await bot.press("by")
+	await _wait(0.1)
+	await _shot("g2_try")
+	bot.student.stop_offset = -0.3
+	bot.perform()
+	await _wait(2.4)
+	await _shot("g3_swing")
+	await bot.wait_for(func() -> bool: return not l.last_result.is_empty())
+	await _wait(0.15)
+	await _shot("g4_result")
+	side_cam.look_at_from_position(l.stage * Vector3(-2.4, 1.7, 1.2), l.stage * Vector3(0.3, 1.1, -0.9))
+	side_cam.make_current()
+	await _wait(0.05)
+	await _shot("g5_side")
+	l.panel.viewport.get_texture().get_image().save_png(out_dir.path_join("g6_panel.png"))
+	app.rig.camera.make_current()
+	bot.student = null
+	Store.set_setting("lesson_weapon", "glaive")
+	app.open_menu()
+	for s in [["g7_menu", app.menu.categories_screen], ["g8_list", app.menu.technique_list.bind("g_combos")], ["g9_card", app.menu.technique_card.bind("g_hook_cut")]]:
+		app.menu.show_screen(s[1])
+		await _wait(0.15)
+		app.menu.viewport.get_texture().get_image().save_png(out_dir.path_join(s[0] + ".png"))
+	app.close_menu()

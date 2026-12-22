@@ -8,6 +8,8 @@ extends RefCounted
 ## Ключевой кадр:
 ##   t      — время, с;
 ##   hand   — точка хвата у цубы (для глефы — передней руки) от центра плеч;
+##   at     — какое место оружия описывает hand, метры по оси (по умолчанию
+##            у цубы; у глефы меняется, когда рука скользит по древку);
 ##   aim    — [азимут, подъём] клинка в градусах: 0 — к противнику, + — вправо,
 ##            180 — назад; подъём от горизонта;
 ##            Подъём больше 90 — клинок закинут назад через голову;
@@ -30,6 +32,10 @@ const DEFAULT_GRIP := {"right": -0.055, "left": -0.215}
 const DEFAULT_FEET := {"right": [0.05, -0.075, 0.0], "left": [-0.05, 0.075, 0.0]}
 const DEFAULT_OFF := {"right": [0.13, -0.27, -0.03], "left": [-0.13, -0.27, -0.03]}
 const HAND_U := -0.055           # точка hand на оси катаны
+## Глефа: впереди левая рука и левая нога, корпус вполоборота вправо.
+const GLAIVE_GRIP := {"left": -0.50, "right": -1.13}
+const GLAIVE_FEET := {"left": [-0.05, -0.12, 0.0], "right": [0.07, 0.13, 55.0]}
+const GLAIVE_HAND_U := -0.50
 const STOP_GAIN := 1.45          # во сколько раз скорость у «stop» выше средней
 
 var id := ""
@@ -38,7 +44,6 @@ var weapon := "katana"
 var category := ""
 var side := "center"
 var is_mirrored := false         # перевёрнута для левши
-var hand_u := HAND_U
 
 class KeyPose:
 	var t := 0.0
@@ -46,11 +51,13 @@ class KeyPose:
 	var note := ""
 	var flow := "smooth"
 	var hand := Vector3.ZERO
+	var at := HAND_U
 	var dir := Vector3.FORWARD
 	var q := Quaternion()
 	var body := {"x": 0.0, "z": 0.0, "turn": 0.0, "twist": 0.0, "drop": 0.0}
 	var feet := {}
 	var stamp := false
+	var via := false             # промежуточный кадр: показ по шагам его пропускает
 	var grip := {}
 	var off := {}
 	# касательные: приход и уход
@@ -87,7 +94,7 @@ static func from_dict(d: Dictionary) -> Technique:
 	t.category = str(d.get("category", ""))
 	t.side = str(d.get("side", "center"))
 	for kd in d.get("keyframes", []):
-		t.keys.append(_parse_key(kd, t.keys.back() if not t.keys.is_empty() else null))
+		t.keys.append(_parse_key(kd, t.keys.back() if not t.keys.is_empty() else null, t.weapon))
 	t._build()
 	return t
 
@@ -103,7 +110,14 @@ static func aim_dir(az_deg: float, el_deg: float) -> Vector3:
 	return Vector3(cos(el) * sin(az), sin(el), -cos(el) * cos(az))
 
 
-static func _parse_key(kd: Dictionary, prev: KeyPose) -> KeyPose:
+## Хват, стопы и точка hand, если в первом кадре их нет.
+static func defaults_for(weapon_name: String) -> Dictionary:
+	if weapon_name == "glaive":
+		return {"grip": GLAIVE_GRIP, "feet": GLAIVE_FEET, "off": DEFAULT_OFF, "at": GLAIVE_HAND_U}
+	return {"grip": DEFAULT_GRIP, "feet": DEFAULT_FEET, "off": DEFAULT_OFF, "at": HAND_U}
+
+
+static func _parse_key(kd: Dictionary, prev: KeyPose, weapon_name := "katana") -> KeyPose:
 	var k := KeyPose.new()
 	k.t = float(kd["t"])
 	k.phase = str(kd.get("phase", prev.phase if prev else ""))
@@ -123,14 +137,19 @@ static func _parse_key(kd: Dictionary, prev: KeyPose) -> KeyPose:
 		k.feet = prev.feet.duplicate(true)
 		k.grip = prev.grip.duplicate()
 		k.off = prev.off.duplicate(true)
+		k.at = prev.at
 	else:
-		k.feet = DEFAULT_FEET.duplicate(true)
-		k.grip = DEFAULT_GRIP.duplicate()
-		k.off = DEFAULT_OFF.duplicate(true)
+		var std := defaults_for(weapon_name)
+		k.feet = (std["feet"] as Dictionary).duplicate(true)
+		k.grip = (std["grip"] as Dictionary).duplicate()
+		k.off = (std["off"] as Dictionary).duplicate(true)
+		k.at = float(std["at"])
 	for f in [["body", k.body], ["feet", k.feet], ["grip", k.grip], ["off", k.off]]:
 		var src: Dictionary = kd.get(f[0], {})
 		for key in src:
 			f[1][key] = src[key]
+	k.at = float(kd.get("at", k.at))
+	k.via = bool(kd.get("via", false))
 	k.stamp = str(kd.get("step", "slide")) == "stamp"
 	return k
 
@@ -241,7 +260,7 @@ func _eval(t: float) -> Dictionary:
 	var b: KeyPose = keys[mini(i + 1, keys.size() - 1)]
 	var dt := b.t - a.t
 	if dt <= 1e-6:
-		return {"hand": a.hand, "q": a.q, "body": a.body, "a": a, "b": a, "s": 0.0}
+		return {"hand": a.hand, "q": a.q, "at": a.at, "body": a.body, "a": a, "b": a, "s": 0.0}
 	var s := clampf((tt - a.t) / dt, 0.0, 1.0)
 	var body := {}
 	for key in a.body:
@@ -251,6 +270,7 @@ func _eval(t: float) -> Dictionary:
 	return {
 		"hand": _hermite(a.hand, b.hand, a.hv_out, b.hv_in, dt, s),
 		"q": (a.q * _exp_rot(rot)).normalized(),
+		"at": lerpf(a.at, b.at, smoothstep(0.0, 1.0, s)),
 		"body": body, "a": a, "b": b, "s": s,
 	}
 
@@ -271,7 +291,7 @@ func sample(t: float, m: BodyMetrics) -> Pose:
 	out.root = Transform3D(facing * Basis(Vector3.UP, -deg_to_rad(float(body["twist"]))), center)
 	var wb := facing * Basis(r["q"] as Quaternion)
 	var grip_point := center + facing * scale_offset(r["hand"], m)
-	out.weapon = Transform3D(wb, grip_point + wb.z * hand_u)
+	out.weapon = Transform3D(wb, grip_point + wb.z * float(r["at"]))
 	for sd in [HandState.LEFT, HandState.RIGHT]:
 		var name := "left" if sd == HandState.LEFT else "right"
 		var ga: Variant = a.grip.get(name)
@@ -373,18 +393,23 @@ static func flip_keyframes(frames: Array, swap_hands: bool, swap_feet: bool) -> 
 	return out
 
 
+## Кадры опираются на значения по умолчанию для правши: перед отражением
+## впишем их в первый кадр.
+static func with_defaults(frames: Array, weapon_name: String) -> Array:
+	var out := frames.duplicate(true)
+	var first: Dictionary = out[0]
+	var std := defaults_for(weapon_name)
+	for f in ["grip", "feet", "off"]:
+		var merged: Dictionary = (std[f] as Dictionary).duplicate(true)
+		merged.merge(first.get(f, {}), true)
+		first[f] = merged
+	return out
+
+
 ## Версия для левши: всё наоборот, левая рука у цубы.
 func mirrored() -> Technique:
 	var d := data.duplicate(true)
-	var frames: Array = d["keyframes"]
-	# исходные кадры опираются на значения по умолчанию для правши — впишем их
-	var first: Dictionary = (frames[0] as Dictionary).duplicate(true)
-	for f in [["grip", DEFAULT_GRIP], ["feet", DEFAULT_FEET], ["off", DEFAULT_OFF]]:
-		var merged: Dictionary = (f[1] as Dictionary).duplicate(true)
-		merged.merge(first.get(f[0], {}), true)
-		first[f[0]] = merged
-	frames[0] = first
-	d["keyframes"] = flip_keyframes(frames, true, true)
+	d["keyframes"] = flip_keyframes(with_defaults(d["keyframes"], weapon), true, true)
 	d["side"] = {"left": "right", "right": "left"}.get(side, side)
 	var out := Technique.from_dict(d)
 	out.is_mirrored = not is_mirrored

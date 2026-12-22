@@ -105,14 +105,18 @@ func build_reference(t: Technique, m: BodyMetrics, spec: WeaponSpec, color: Colo
 	var inner := spec.edge_point(spec.edge_u0)
 	var tip := spec.tip_point()
 	for s in t.strikes():
+		# у пятки след идёт от другого конца древка
+		var butt := str(s.get("kind")) == "butt"
+		var p0 := WeaponSpec.point_at(spec.butt_u + 0.35) if butt else inner
+		var p1 := WeaponSpec.point_at(spec.butt_u) if butt else tip
 		var a := float(s["from"])
 		var b := float(s["to"])
 		var n := clampi(int((b - a) * 120.0), 12, 60)
 		for i in range(n + 1):
 			var at := lerpf(a, b, float(i) / n)
 			var x := t.sample(at, m).weapon
-			_a.append(x * inner)
-			_b.append(x * tip)
+			_a.append(x * p0)
+			_b.append(x * p1)
 			# между ударами лента разрывается прозрачной точкой
 			_c.append(Color(color, 0.0 if (i == 0 or i == n) and t.strikes().size() > 1 else color.a))
 			times.append(at)

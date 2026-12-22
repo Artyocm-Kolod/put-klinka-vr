@@ -12,6 +12,8 @@ class Frame:
 	var front := Vector3.ZERO      # рукоять у цубы
 	var rear := Vector3.ZERO       # рукоять у касиры
 	var tip := Vector3.ZERO
+	var butt := Vector3.ZERO       # пятка древка
+	var grips := {}                # сторона -> место руки на древке; у катаны пусто
 	var axis := Vector3.FORWARD    # куда смотрит остриё
 	var flat := Vector3.RIGHT      # нормаль плоскости клинка
 	var body := Vector3.ZERO       # центр плеч, от точки старта
@@ -32,7 +34,10 @@ static func build(t: Technique, m: BodyMetrics, s: WeaponSpec) -> ReferenceTrack
 	var origin := Vector3(0.0, m.shoulder_height(), 0.0)
 	for i in range(n):
 		var p := t.sample(i * DT, m)
-		out.frames.append(make_frame(i * DT, p.weapon, p.root.origin, s, origin))
+		var f := make_frame(i * DT, p.weapon, p.root.origin, s, origin)
+		if s.free_grip:
+			f.grips = p.grips
+		out.frames.append(f)
 	derive_speeds(out.frames, s)
 	return out
 
@@ -42,9 +47,10 @@ static func make_frame(t: float, xform: Transform3D, shoulders: Vector3, s: Weap
 	var f := Frame.new()
 	f.t = t
 	f.mono = xform * s.edge_point((s.edge_u0 + s.edge_u1) * 0.5) - shoulders
-	f.front = xform * WeaponSpec.point_at(-0.055) - shoulders
-	f.rear = xform * WeaponSpec.point_at(-0.215) - shoulders
+	f.front = xform * WeaponSpec.point_at(s.front_u) - shoulders
+	f.rear = xform * WeaponSpec.point_at(s.rear_u) - shoulders
 	f.tip = xform * s.tip_point() - shoulders
+	f.butt = xform * WeaponSpec.point_at(s.butt_u) - shoulders
 	f.axis = -xform.basis.z.normalized()
 	f.flat = xform.basis.x.normalized()
 	f.body = shoulders - origin
@@ -100,9 +106,9 @@ func max_reach(m: BodyMetrics) -> float:
 	return out
 
 
-## Самая низкая точка острия над полом.
+## Самая низкая точка острия или пятки над полом.
 func min_tip(m: BodyMetrics) -> float:
 	var out := INF
 	for f in frames:
-		out = minf(out, f.tip.y + f.body.y + m.shoulder_height())
+		out = minf(out, minf(f.tip.y, f.butt.y) + f.body.y + m.shoulder_height())
 	return out

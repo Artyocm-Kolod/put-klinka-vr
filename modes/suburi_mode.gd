@@ -22,6 +22,8 @@ func _init() -> void:
 
 
 func enter(a: Node) -> void:
+	var t := TechniqueLibrary.shared().get_technique(str(Store.get_setting("suburi_id", "joge_buri")))
+	weapon_kind = t.weapon if t else "katana"
 	super.enter(a)
 	_big = _label(200, Vector3(0, metrics.height + 0.95, -3.0), UITheme.GOLD)
 	_small = _label(58, Vector3(0, metrics.height + 0.58, -3.0), UITheme.TEXT)
@@ -122,7 +124,7 @@ func tick(delta: float) -> void:
 	# без меча время стоит
 	if w == null and session.phase != SuburiSession.Phase.DONE:
 		_big.text = ""
-		_small.text = "Возьмите меч перед собой"
+		_small.text = "Возьмите %s перед собой" % weapon_word()
 		return
 	if session.phase != SuburiSession.Phase.DONE:
 		_play_events(session.tick(delta))

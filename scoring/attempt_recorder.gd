@@ -78,13 +78,14 @@ static func resolve_forward(head: Transform3D, stage_forward: Vector3) -> Vector
 
 
 ## Один кадр. weapon == null — меч не в руках. Возвращает текущее состояние.
-func feed(delta: float, weapon: Variant, head: Transform3D, stage_forward: Vector3, floor_y := 0.0) -> State:
+## grips — где руки на древке (сторона -> u), у катаны не нужно.
+func feed(delta: float, weapon: Variant, head: Transform3D, stage_forward: Vector3, floor_y := 0.0, grips := {}) -> State:
 	_clock += delta
 	if state == State.DONE:
 		return state
 	if weapon == null:
 		reset()
-		match_info = {"q": 0.0, "hint": "Возьмите меч"}
+		match_info = {"q": 0.0, "hint": "Возьмите оружие"}
 		return state
 	var xf: Transform3D = weapon
 	if state == State.WAIT:
@@ -92,17 +93,18 @@ func feed(delta: float, weapon: Variant, head: Transform3D, stage_forward: Vecto
 		var body := metrics.body_frame(head, fwd)
 		start_frame = Transform3D(body.basis, Vector3(body.origin.x, floor_y, body.origin.z))
 	var f := _make(xf, head)
+	f.grips = grips
 	_append(f)
 	match state:
 		State.WAIT:
-			match_info = PoseCheck.compare(f, ref.frames[0], metrics.height)
-			_held = _held + delta if _matches(1.0) and f.speed < 0.45 else 0.0
+			match_info = PoseCheck.compare(f, ref.frames[0], metrics.height, spec.reach_k)
+			_held = _held + delta if _matches(1.0) and f.speed < 0.45 * spec.reach_k else 0.0
 			_trim(PRE_ROLL)
 			if _held >= HOLD_READY:
 				state = State.READY
 				_loose = 0.0
 		State.READY:
-			match_info = PoseCheck.compare(f, ref.frames[0], metrics.height)
+			match_info = PoseCheck.compare(f, ref.frames[0], metrics.height, spec.reach_k)
 			_trim(PRE_ROLL)
 			var going := _body_speed() > 0.3 if footwork else f.speed > START_SPEED
 			if going:
@@ -122,9 +124,13 @@ func feed(delta: float, weapon: Variant, head: Transform3D, stage_forward: Vecto
 			_path += (f.body if footwork else f.mono).distance_to(prev.body if footwork else prev.mono)
 			_track_reference(f)
 			var speed := _body_speed() if footwork else f.speed
-			_quiet = _quiet + delta if speed < (0.12 if footwork else QUIET_SPEED) else 0.0
+			# рука едет по древку — движение ещё идёт, даже если клинок стоит
+			var sliding := false
+			for side in f.grips:
+				sliding = sliding or absf(float(f.grips[side]) - float(prev.grips.get(side, 9.0))) > 0.05 * delta
+			_quiet = _quiet + delta if not sliding and speed < (0.12 if footwork else QUIET_SPEED * spec.reach_k) else 0.0
 			var too_long := f.t - frames[0].t > technique.duration() * 3.0 + 3.0
-			if _quiet >= QUIET_END or too_long:
+			if _quiet >= (QUIET_END * 1.6 if technique.practice_mode() == "grip" else QUIET_END) or too_long:
 				if _path < _ref_path * 0.35 and not too_long:
 					reset()
 				else:
@@ -133,11 +139,12 @@ func feed(delta: float, weapon: Variant, head: Transform3D, stage_forward: Vecto
 
 
 ## Для уроков стойки: кадр «как есть», без начала и конца попытки.
-func observe(delta: float, weapon: Transform3D, head: Transform3D, stage_forward: Vector3, floor_y := 0.0) -> ReferenceTrack.Frame:
+func observe(delta: float, weapon: Transform3D, head: Transform3D, stage_forward: Vector3, floor_y := 0.0, grips := {}) -> ReferenceTrack.Frame:
 	_clock += delta
 	var body := metrics.body_frame(head, resolve_forward(head, stage_forward))
 	start_frame = Transform3D(body.basis, Vector3(body.origin.x, floor_y, body.origin.z))
 	var f := _make(weapon, head)
+	f.grips = grips
 	_append(f)
 	_trim(PRE_ROLL)
 	return f
@@ -200,7 +207,7 @@ func _track_reference(f: ReferenceTrack.Frame) -> void:
 	var i := ref_index
 	while i < ref.frames.size():
 		var ahead := _ref_cum[i] - _ref_cum[ref_index]
-		if ahead > LOOK_AHEAD:
+		if ahead > LOOK_AHEAD * spec.reach_k:
 			break
 		var d := ref.frames[i].mono.distance_to(f.mono) + ahead * 0.15
 		if d < best - 1e-5:
@@ -222,11 +229,11 @@ func live_verdict() -> Verdict:
 	var f := last_frame()
 	if f == null:
 		return Verdict.OK
-	var k := metrics.height / 1.75
+	var k := metrics.height / 1.75 * spec.reach_k
 	var warn := false
 	var t := ref.frames[ref_index].t
 	for s in technique.strikes():
-		if str(s["kind"]) == "thrust" or t < float(s["from"]) or t > float(s["to"]) or f.speed < 3.0:
+		if str(s["kind"]) != "cut" or t < float(s["from"]) or t > float(s["to"]) or f.speed < 3.0:
 			continue
 		if f.edge < 0.0 or f.hasuji > 30.0:
 			return Verdict.FLAT

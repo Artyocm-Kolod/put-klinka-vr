@@ -49,5 +49,21 @@
 	},
 	"general": {
 		"title": "Упрощённая общая техника, не по конкретной школе"
+	},
+	"silver": {
+		"title": "George Silver. Paradoxes of Defence (1599) и Brief Instructions",
+		"url": "http://www.pbm.com/~lindahl/brief.html"
+	},
+	"digrassi": {
+		"title": "Giacomo di Grassi. His True Arte of Defence (1594), Wiktenauer",
+		"url": "https://wiktenauer.com/wiki/Giacomo_di_Grassi"
+	},
+	"meyer1561": {
+		"title": "Joachim Meyer. Рукопись 1561 года: алебарда и пика, Wiktenauer",
+		"url": "https://wiktenauer.com/wiki/Joachim_Meyer"
+	},
+	"fiore": {
+		"title": "Fiore de'i Liberi. Поллэкс, Wiktenauer",
+		"url": "https://wiktenauer.com/wiki/Fiore_de'i_Liberi/Poleaxe"
 	}
 }

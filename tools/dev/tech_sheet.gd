@@ -49,6 +49,10 @@ func _process(_d: float) -> void:
 		get_tree().quit()
 		return
 	wait = 3
+	var pole: bool = TechniqueLibrary.shared().techniques[ids[idx]].weapon == "glaive"
+	cam.size = 5.8 if pole else 2.7
+	cam.position.y = -0.15 if pole else 1.2
+	get_window().size = Vector2i(1900, 800) if pole else Vector2i(1500, 420)
 	for n in inst:
 		n.queue_free()
 	inst.clear()
@@ -62,7 +66,7 @@ func _process(_d: float) -> void:
 		for v in range(2):
 			var g := Instructor.new()
 			add_child(g)
-			g.setup(BodyMetrics.new(), WeaponSpec.make("katana"))
+			g.setup(BodyMetrics.new(), WeaponSpec.make(str(t.data.get("variant", t.weapon))))
 			g.show_technique(t)
 			g.stage.transform = Transform3D.IDENTITY
 			g.caption.visible = false
@@ -72,4 +76,7 @@ func _process(_d: float) -> void:
 			g.apply_pose()
 			# сбоку (лицом вправо) и спереди
 			g.transform = Transform3D(Basis(Vector3.UP, -PI * 0.5 if v == 0 else PI), Vector3(-4.0 + i * 1.95 + v * 1.0, 0, 0))
+			if t.weapon == "glaive":
+				# древко длинное: два ряда, сбоку и спереди
+				g.position = Vector3(-5.9 + i * 2.75, 0.0 if v == 0 else -2.9, 0)
 			inst.append(g)

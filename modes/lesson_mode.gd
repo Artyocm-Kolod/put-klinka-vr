@@ -21,6 +21,8 @@ var last_result: Dictionary = {}
 
 var _guide: MeshInstance3D       # призрачный меч в исходной позе у ученика
 var _guide_mat: StandardMaterial3D
+var _guide_marks: GripMarks
+var _own_marks: GripMarks        # кольца на оружии ученика: куда ставить руки
 var _trail: BladeTrail           # след удара ученика
 var _ideal: BladeTrail           # та же дуга по эталону
 var _status: Label
@@ -39,6 +41,7 @@ func _init() -> void:
 
 
 func enter(a: Node) -> void:
+	weapon_kind = TechniqueLibrary.shared().get_technique(technique_id).weapon
 	super.enter(a)
 	_guide = MeshInstance3D.new()
 	_guide.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
@@ -46,6 +49,11 @@ func enter(a: Node) -> void:
 	_guide.material_override = _guide_mat
 	_guide.visible = false
 	app.add_child(_guide)
+	_guide_marks = GripMarks.new()
+	_guide.add_child(_guide_marks)
+	_own_marks = GripMarks.new()
+	_own_marks.visible = false
+	app.add_child(_own_marks)
 	_trail = BladeTrail.new()
 	app.add_child(_trail)
 	_ideal = BladeTrail.new()
@@ -56,7 +64,7 @@ func enter(a: Node) -> void:
 
 func exit() -> void:
 	_finish_task()
-	for n in [instructor, _guide, _trail, _ideal, panel]:
+	for n in [instructor, _guide, _own_marks, _trail, _ideal, panel]:
 		if n:
 			n.queue_free()
 
@@ -79,6 +87,11 @@ func open(tid: String) -> void:
 	_finish_task()
 	technique_id = tid
 	technique = TechniqueLibrary.shared().get_technique(tid, left_handed)
+	switch_weapon(technique.weapon)
+	var need := str(technique.data.get("variant", ""))
+	if need != "" and spec.id != need:
+		# зацепы делают глефой с крюком: выдаём её вместо обычной
+		app.call_deferred("set_weapon_variant", "%s_variant" % weapon_kind, need)
 	if instructor:
 		instructor.queue_free()
 	instructor = Instructor.new()
@@ -103,6 +116,7 @@ func set_state(s: Stage) -> void:
 	_finish_task()
 	state = s
 	_guide.visible = false
+	_own_marks.visible = false
 	_rearm = 0.0
 	recorder.reset()
 	hold.reset()
@@ -148,6 +162,7 @@ func tick(delta: float) -> void:
 		_tick_hold(w, delta)
 	else:
 		_tick_attempt(w, delta)
+	_show_own_marks(w)
 
 
 ## Ракурс «на себе»: призрачный меч держится там, где стоит ученик.
@@ -158,9 +173,23 @@ func _follow_self_view() -> void:
 	instructor.global_transform = Transform3D(body.basis, Vector3(body.origin.x, 0.0, body.origin.z))
 
 
+## Кольца на оружии ученика: где руки должны быть прямо сейчас.
+func _show_own_marks(w: Weapon) -> void:
+	_own_marks.visible = w != null and spec.free_grip
+	if not _own_marks.visible:
+		return
+	_own_marks.global_transform = w.pose()
+	var at := technique.duration() if is_hold() else 0.0
+	if recorder.state == AttemptRecorder.State.MOVING:
+		at = recorder.ref.frames[recorder.ref_index].t
+	_own_marks.show_grips(technique.sample(at, metrics).grips)
+
+
 func _show_guide(pose_time: float, q: float) -> void:
+	var p := technique.sample(pose_time, metrics)
 	_guide.visible = true
-	_guide.global_transform = recorder.start_frame * technique.sample(pose_time, metrics).weapon
+	_guide.global_transform = recorder.start_frame * p.weapon
+	_guide_marks.show_grips(p.grips if spec.free_grip else {})
 	_guide_mat.albedo_color = Color(1.0, 0.75, 0.35, 0.3).lerp(Color(0.4, 1.0, 0.6, 0.4), clampf(inverse_lerp(0.3, 0.7, q), 0.0, 1.0))
 
 
@@ -176,12 +205,12 @@ func _tick_attempt(w: Weapon, delta: float) -> void:
 	var xf: Variant = null
 	if w:
 		xf = w.pose()
-	var st := recorder.feed(delta, xf, head(), forward())
+	var st := recorder.feed(delta, xf, head(), forward(), 0.0, held_grips(w))
 	match st:
 		AttemptRecorder.State.WAIT:
 			_show_guide(0.0, float(recorder.match_info["q"]))
 			var hint := str(recorder.match_info["hint"])
-			_set_status("Встаньте в исходную стойку: совместите меч с контуром.\n%s" % hint)
+			_set_status("Встаньте в исходную стойку: совместите %s с контуром.\n%s" % [weapon_word(), hint])
 			instructor.caption_text = "Исходная стойка\n%s" % hint
 			instructor.player.time = 0.0
 			instructor.apply_pose()
@@ -271,7 +300,7 @@ func _show_result(res: Dictionary) -> void:
 	_set_status("Вернитесь в исходную стойку — новая попытка начнётся сама.")
 
 
-static func result_text(res: Dictionary) -> String:
+func result_text(res: Dictionary) -> String:
 	var score := float(res["score"])
 	var col := UITheme.GOOD if score >= 75.0 else (UITheme.GOLD if score >= 55.0 else UITheme.BAD)
 	var s := "[font_size=44][color=#%s]%.0f — %s[/color][/font_size]\n" % [col.to_html(false), score, TechniqueScorer.grade(score)]
@@ -284,7 +313,7 @@ static func result_text(res: Dictionary) -> String:
 		n += 1
 	var row := PackedStringArray()
 	for p in res["parts"]:
-		row.append("%s %.0f" % [TechniqueScorer.PART_TITLES[p], float(res["parts"][p]) * 100.0])
+		row.append("%s %.0f" % [TechniqueScorer.part_title(p, spec != null and spec.free_grip), float(res["parts"][p]) * 100.0])
 	s += "[color=#%s]%s[/color]" % [UITheme.TEXT_DIM.to_html(false), " · ".join(row)]
 	return s
 
@@ -293,13 +322,13 @@ static func result_text(res: Dictionary) -> String:
 
 func _tick_hold(w: Weapon, delta: float) -> void:
 	if w == null:
-		_set_status("Возьмите меч перед собой.")
+		_set_status("Возьмите %s перед собой." % weapon_word())
 		_guide.visible = false
 		return
-	var f := recorder.observe(delta, w.pose(), head(), forward())
+	var f := recorder.observe(delta, w.pose(), head(), forward(), 0.0, held_grips(w))
 	if hold.done:
 		_rearm -= delta
-		if _rearm <= 0.0 and float(PoseCheck.compare(f, hold.target, metrics.height)["q"]) < 0.5:
+		if _rearm <= 0.0 and float(PoseCheck.compare(f, hold.target, metrics.height, spec.reach_k)["q"]) < 0.5:
 			hold.reset()
 		return
 	var passed := hold.feed(f, delta)
@@ -314,13 +343,13 @@ func _tick_hold(w: Weapon, delta: float) -> void:
 		last_result = {"score": score, "errors": [], "parts": {}, "measures": {}}
 		_result.text = result_text(last_result)
 		instructor.caption_text = "%.0f — стойка засчитана" % score
-		_set_status("Опустите меч и встаньте в стойку ещё раз.")
+		_set_status("Опустите %s и встаньте в стойку ещё раз." % weapon_word())
 	elif hold.held > 0.0:
 		instructor.caption_text = "Держите… %.1f с" % maxf(HoldEvaluator.NEED - hold.held, 0.0)
 		_set_status("Верно, держите. %s" % hold.info["hint"])
 	else:
 		instructor.caption_text = str(hold.info["hint"])
-		_set_status("Совместите меч с контуром.\n%s" % hold.info["hint"])
+		_set_status("Совместите %s с контуром.\n%s" % [weapon_word(), hold.info["hint"]])
 	instructor.apply_pose()
 
 
@@ -329,8 +358,7 @@ func _tick_hold(w: Weapon, delta: float) -> void:
 func _build_panel() -> void:
 	var root := UIKit.panel()
 	var v := UIKit.vbox(10)
-	var rel := str(TechniqueSchema.RELIABILITY[technique.data["reliability"]])
-	v.add_child(UIKit.title(technique.full_title(), "Надёжность — %s" % rel))
+	v.add_child(UIKit.title(technique.full_title(), TechniqueSchema.reliability_text(technique.data)))
 	var row := UIKit.hbox()
 	row.add_child(UIKit.button("◀ Шаг", func() -> void: _step(-1), 64, 27))
 	_play_btn = UIKit.button("Пауза", _toggle_play, 64, 27)
@@ -408,5 +436,5 @@ func _sync_play() -> void:
 
 ## Соседняя техника в том же порядке, что и в списке.
 func _neighbour(dir: int) -> void:
-	var list := TechniqueLibrary.shared().order
+	var list := TechniqueLibrary.shared().of_weapon(technique.weapon)
 	open(list[posmod(list.find(technique_id) + dir, list.size())])

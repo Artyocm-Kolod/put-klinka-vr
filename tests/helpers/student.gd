@@ -21,12 +21,15 @@ var hand_scale := 1.0            # другой размах рук
 var skip_windup := false
 var bob := 0.0
 var sway := 0.0                  # м, меч гуляет во время движения (в стойке ровно)
+var grip_shift := {}             # сторона -> сдвиг руки по древку, м
+var swap_grips := false          # перепутал ведущую руку
 
 
 static func of(id: String, left_handed := false) -> TestStudent:
 	var s := TestStudent.new()
 	s.technique = TechniqueLibrary.shared().get_technique(id, left_handed)
 	s.metrics.left_handed = left_handed
+	s.spec = WeaponSpec.make(s.technique.weapon)
 	return s
 
 
@@ -94,7 +97,21 @@ func perform(rec: AttemptRecorder = null) -> AttemptRecorder:
 
 func _feed(rec: AttemptRecorder, t: float, dt: float) -> void:
 	var x := at(minf(t, technique.duration()))
-	rec.feed(dt, x[0], x[1], forward())
+	rec.feed(dt, x[0], x[1], forward(), 0.0, grips_at(minf(t, technique.duration())))
+
+
+## Руки на древке; у катаны пусто.
+func grips_at(t: float) -> Dictionary:
+	if not spec.free_grip:
+		return {}
+	var g := technique.sample(t, metrics).grips.duplicate()
+	for side in g:
+		g[side] += float(grip_shift.get(side, 0.0))
+	if swap_grips and g.size() == 2:
+		var l: float = g[HandState.LEFT]
+		g[HandState.LEFT] = g[HandState.RIGHT]
+		g[HandState.RIGHT] = l
+	return g
 
 
 func result(use_step := true) -> Dictionary:

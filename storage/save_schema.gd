@@ -28,6 +28,7 @@ static func default_settings() -> Dictionary:
 		"lesson_view": "back",          # ракурс призрака: back, mirror, side, self
 		"lesson_speed": 0.5,            # скорость показа
 		"score_step": true,             # учитывать шаг в оценке удара
+		"lesson_weapon": "katana",      # чей список техник открыт
 		"suburi_id": "joge_buri",
 		"suburi_by_time": false,
 		"suburi_count": 20,

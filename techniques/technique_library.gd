@@ -57,7 +57,7 @@ func load_all(base := DATA_DIR) -> void:
 		else:
 			_problem(files[id], errs)
 	order.assign(techniques.keys())
-	var cats := TechniqueSchema.CATEGORIES.keys()
+	var cats: Array = TechniqueSchema.CATEGORIES.keys()
 	order.sort_custom(func(a: String, b: String) -> bool:
 		var ta: Technique = techniques[a]
 		var tb: Technique = techniques[b]
@@ -72,6 +72,7 @@ func _problem(path: String, errs: PackedStringArray) -> void:
 
 
 ## Техника на основе другой: "derive": {"from": id, "flip_feet": true}.
+## У глефы бывает и "flip_hands": впереди оказывается другая рука.
 ## Кадры отражаются слева направо, остальное берётся из своего файла.
 static func resolve(d: Dictionary, all: Dictionary) -> Dictionary:
 	if not d.get("derive") is Dictionary:
@@ -82,7 +83,10 @@ static func resolve(d: Dictionary, all: Dictionary) -> Dictionary:
 		return d
 	var out := base.duplicate(true)
 	out.merge(d.duplicate(true), true)
-	out["keyframes"] = Technique.flip_keyframes(base["keyframes"], false, bool(rule.get("flip_feet", false)))
+	var frames: Array = base["keyframes"]
+	if base.get("weapon") == "glaive":
+		frames = Technique.with_defaults(frames, "glaive")
+	out["keyframes"] = Technique.flip_keyframes(frames, bool(rule.get("flip_hands", false)), bool(rule.get("flip_feet", false)))
 	var notes: Dictionary = rule.get("notes", {})
 	for i in notes:
 		out["keyframes"][int(i)]["note"] = notes[i]
@@ -100,6 +104,15 @@ func by_category(category: String, weapon := "katana") -> Array[Technique]:
 		var t: Technique = techniques[id]
 		if t.category == category and t.weapon == weapon:
 			out.append(t)
+	return out
+
+
+## Все техники одного оружия в порядке списка.
+func of_weapon(weapon: String) -> Array[String]:
+	var out: Array[String] = []
+	for id in order:
+		if (techniques[id] as Technique).weapon == weapon:
+			out.append(id)
 	return out
 
 

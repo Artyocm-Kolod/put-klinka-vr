@@ -7,6 +7,7 @@ var app: Node3D
 var student: TestStudent
 var t := 0.0
 var playing := false
+var _last_u := {}
 
 
 func setup(a: Node3D) -> void:
@@ -25,6 +26,7 @@ func use(id: String, props := {}) -> void:
 		student.set(k, props[k])
 	t = 0.0
 	playing = false
+	_last_u = {}
 
 
 ## Взять меч обеими руками: руки приходят к мечу, а не наоборот.
@@ -32,14 +34,19 @@ func grab_sword() -> void:
 	var w: Weapon = (app.mode as StageMode).find_sword()
 	var x := w.global_transform
 	for side in [HandState.LEFT, HandState.RIGHT]:
-		var front: bool = (side == HandState.RIGHT) != Store.is_left_handed()
-		app.rig.set_hand_xform(side, Transform3D(x.basis, x * WeaponSpec.point_at(-0.055 if front else -0.215)))
+		app.rig.set_hand_xform(side, Transform3D(x.basis, x * WeaponSpec.point_at(_home(w.spec.kind, side))))
 	for i in range(2):
 		await get_tree().process_frame
 	for side in [HandState.LEFT, HandState.RIGHT]:
 		app.rig.get_hand(side).grip = 1.0
 	for i in range(3):
 		await get_tree().process_frame
+
+
+## Обычное место руки на оружии; у левши стороны меняются.
+static func _home(kind: String, side: int) -> float:
+	var own := side if not Store.is_left_handed() else 1 - side
+	return float(Technique.defaults_for(kind)["grip"]["left" if own == HandState.LEFT else "right"])
 
 
 func press(button: String) -> void:
@@ -60,9 +67,20 @@ func _process(delta: float) -> void:
 	var p := student.technique.sample(t, student.metrics)
 	app.rig.camera.global_position = (x[1] as Transform3D).origin
 	var w: Transform3D = x[0]
+	var glaive := student.technique.weapon == "glaive"
 	for side in [HandState.LEFT, HandState.RIGHT]:
-		var u: float = p.grips.get(side, -0.055 if (side == HandState.RIGHT) != Store.is_left_handed() else -0.215)
-		app.rig.set_hand_xform(side, Transform3D(w.basis, w * WeaponSpec.point_at(u)))
+		var u: float = p.grips.get(side, _home(student.technique.weapon, side))
+		var h := Transform3D(w.basis, w * WeaponSpec.point_at(u))
+		if glaive:
+			# рука снята — отпускает, едет по древку — ослабляет хват курком
+			var on: bool = p.on_weapon[side]
+			var state: HandState = app.rig.get_hand(side)
+			state.grip = 1.0 if on else 0.0
+			state.trigger = 1.0 if on and absf(u - float(_last_u.get(side, u))) > 1e-4 else 0.0
+			_last_u[side] = u
+			if not on:
+				h = student.place * (p.hands[side] as Transform3D)
+		app.rig.set_hand_xform(side, h)
 
 
 ## Постоять в исходной стойке, выполнить технику, постоять в конце.

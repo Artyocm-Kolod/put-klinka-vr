@@ -130,7 +130,7 @@ func help_screen() -> Control:
 	v.add_child(UIKit.title("Справка", "Управление контроллерами Touch Plus"))
 	var text := """[b]Взять оружие[/b] — коснитесь его рукой и зажмите кнопку хвата (grip). Отпустите обе руки — оружие упадёт.
 [b]Катана двумя руками[/b] — правая рука у цубы, левая у касиры (у левши наоборот). Режим меняется в настройках.
-[b]Глефа[/b] — хват в любой точке древка. Курок при зажатом хвате ослабляет кисть: древко скользит через ладонь.
+[b]Глефа[/b] — хват в любой точке древка. Курок при зажатом хвате ослабляет кисть: древко скользит через ладонь. В уроке кольца на древке показывают, где держать: голубое — левая рука, оранжевое — правая.
 [b]Урок[/b] — A или X: показ и пауза. B или Y: повторить самому. Встаньте в исходную стойку, дождитесь щелчка и бейте; оценка появится сама.
 [b]Субури[/b] — A или X: начать заново, B или Y: закончить раньше.
 [b]Рубка[/b] — A или X: новый мат, B или Y: закончить. Плашмя меч отскакивает, медленный удар застревает — отведите руки, чтобы выдернуть.
@@ -151,8 +151,14 @@ func categories_screen() -> Control:
 	var lib := TechniqueLibrary.shared()
 	var v := UIKit.vbox(12)
 	v.add_child(UIKit.title("Разбор техники", "Призрак показывает, вы повторяете, программа ставит оценку"))
-	for cat in TechniqueSchema.CATEGORIES:
-		var list := lib.by_category(cat)
+	var weapon := str(Store.get_setting("lesson_weapon", "katana"))
+	v.add_child(UIKit.selector("Оружие", [["katana", "Катана 刀"], ["glaive", "Глефа"]], weapon, func(val: Variant) -> void:
+		Store.set_setting("lesson_weapon", str(val))
+		show_screen(categories_screen, false)))
+	if weapon == "glaive":
+		v.add_child(UIKit.label("Отдельного старинного наставления по глефе найти не удалось. Техники восстановлены по близкому оружию: алебарде, посоху и поллэксу. На каждой карточке указан источник.", 24, UITheme.TEXT_DIM))
+	for cat in TechniqueSchema.categories(weapon):
+		var list := lib.by_category(cat, weapon)
 		if list.is_empty():
 			continue
 		var tried := 0
@@ -169,7 +175,7 @@ func categories_screen() -> Control:
 func technique_list(category: String) -> Control:
 	var v := UIKit.vbox(10)
 	v.add_child(UIKit.title(str(TechniqueSchema.CATEGORIES[category])))
-	for t in TechniqueLibrary.shared().by_category(category):
+	for t in TechniqueLibrary.shared().by_category(category, "glaive" if category.begins_with("g_") else "katana"):
 		var st := Store.technique_stats(t.id)
 		var mark := ""
 		if int(st["attempts"]) > 0:
@@ -198,7 +204,7 @@ func technique_card(tid: String) -> Control:
 		names.append(str(lib.concepts[c]["name"]))
 	if names.size() > 0:
 		text += "[b]Понятия:[/b] %s\n" % ", ".join(names)
-	text += "[b]Надёжность[/b] — %s\n[b]Источники:[/b] %s" % [TechniqueSchema.RELIABILITY[t.data["reliability"]], lib.source_text(t)]
+	text += "%s\n[b]Источники:[/b] %s" % [TechniqueSchema.reliability_text(t.data), lib.source_text(t)]
 	v.add_child(UIKit.rich(text, 26))
 	_footer(v)
 	return v
@@ -220,9 +226,12 @@ func concepts_screen() -> Control:
 func suburi_screen() -> Control:
 	var v := UIKit.vbox(10)
 	v.add_child(UIKit.title("Субури 素振り", "Подходы взмахов со счётом, метрономом и разбором сторон"))
+	var lib := TechniqueLibrary.shared()
 	var ex := []
-	for t in TechniqueLibrary.shared().by_category("suburi"):
+	for t in lib.by_category("suburi"):
 		ex.append([t.id, t.title_ru()])
+	for t in lib.by_category("g_drills", "glaive"):
+		ex.append([t.id, "Глефа: %s" % t.title_ru().to_lower()])
 	v.add_child(_choice("Упражнение", ex, "suburi_id"))
 	var by_time := bool(Store.get_setting("suburi_by_time", false))
 	v.add_child(UIKit.selector("Подход", [[false, "На счёт"], [true, "На время"]], by_time, func(val: Variant) -> void:

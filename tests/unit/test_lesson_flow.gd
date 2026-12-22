@@ -105,7 +105,7 @@ func test_lost_sword_comes_back() -> void:
 
 func test_neighbours_views_and_settings() -> void:
 	app.start_lesson("chudan")
-	for i in range(TechniqueLibrary.shared().order.size()):
+	for i in range(TechniqueLibrary.shared().of_weapon("katana").size()):
 		_lesson()._neighbour(1)
 		await wait_process_frames(1)
 	assert_eq(_lesson().technique_id, "chudan", "полный круг по списку")

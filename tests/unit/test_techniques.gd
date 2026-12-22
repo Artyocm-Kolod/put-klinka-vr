@@ -4,6 +4,11 @@ extends GutTest
 var lib := TechniqueLibrary.shared()
 var m := BodyMetrics.new()
 var spec := WeaponSpec.make("katana")
+var pole := WeaponSpec.make("glaive")
+
+
+func _spec(t: Technique) -> WeaponSpec:
+	return pole if t.weapon == "glaive" else spec
 
 
 func _each(cb: Callable) -> void:
@@ -14,8 +19,10 @@ func _each(cb: Callable) -> void:
 
 func test_all_files_are_valid() -> void:
 	assert_eq(lib.problems, {}, "все файлы техник проходят проверку")
-	var files := DirAccess.get_files_at("res://techniques/data/katana")
-	assert_eq(lib.techniques.size(), files.size())
+	var files := 0
+	for dir in ["katana", "glaive"]:
+		files += DirAccess.get_files_at("res://techniques/data/" + dir).size()
+	assert_eq(lib.techniques.size(), files)
 
 
 func test_required_set_is_present() -> void:
@@ -37,10 +44,10 @@ func test_text_is_original_and_sourced() -> void:
 
 func test_edge_leads_in_every_cut() -> void:
 	_each(func(t: Technique, name: String) -> void:
-		var track := ReferenceTrack.build(t, m, spec)
+		var track := ReferenceTrack.build(t, m, _spec(t))
 		for s in t.strikes():
 			var info := track.strike_info(s)
-			if s["kind"] == "thrust":
+			if s["kind"] != "cut":
 				continue
 			assert_lt(info["hasuji"], 12.0, name + ": хасудзи эталона")
 			assert_gt(info["edge"], 0.9, name + ": лезвием вперёд")
@@ -64,12 +71,12 @@ func test_hands_can_reach() -> void:
 
 func test_tip_stays_above_floor() -> void:
 	_each(func(t: Technique, name: String) -> void:
-		assert_gt(ReferenceTrack.build(t, m, spec).min_tip(m), 0.03, name))
+		assert_gt(ReferenceTrack.build(t, m, _spec(t)).min_tip(m), 0.03, name))
 
 
 func test_motion_is_continuous() -> void:
 	_each(func(t: Technique, name: String) -> void:
-		var track := ReferenceTrack.build(t, m, spec)
+		var track := ReferenceTrack.build(t, m, _spec(t))
 		var worst := 0.0
 		for f in track.frames:
 			worst = maxf(worst, f.speed)

@@ -66,6 +66,8 @@ func stops() -> PackedFloat32Array:
 	var last: Technique.KeyPose = technique.keys[0]
 	for i in range(1, technique.keys.size()):
 		var k := technique.keys[i]
+		if k.via:
+			continue
 		if k.hand.distance_to(last.hand) > 0.01 or k.dir.angle_to(last.dir) > 0.05 or k.body != last.body or k.feet != last.feet:
 			out.append(k.t)
 			last = k
