@@ -16,6 +16,7 @@ var feet := [Vector3(-0.12, 0, 0), Vector3(0.12, 0, 0)]
 var feet_locked := false
 var _feet_init := false
 var pelvis_hint := Vector3.ZERO
+var own_hands := true        # false — кисти рисует кто-то другой (копии рук игрока в зеркале)
 
 
 func setup(m: BodyMetrics, s: Style) -> void:
@@ -70,7 +71,8 @@ func _build() -> void:
 	for side in ["l", "r"]:
 		_add_capsule("upper_arm_" + side, 0.05 * s, 1.0, _mat)
 		_add_capsule("forearm_" + side, 0.042 * s, 1.0, _mat)
-		_add_sphere("hand_" + side, 0.045 * s, _skin_mat)
+		if own_hands:
+			_add_sphere("hand_" + side, 0.045 * s, _skin_mat)
 		_add_capsule("thigh_" + side, 0.075 * s, 1.0, _mat)
 		_add_capsule("shin_" + side, 0.06 * s, 1.0, _mat)
 		_add_capsule("foot_" + side, 0.045 * s, 1.0, _mat)
@@ -141,9 +143,8 @@ func pose(head: Transform3D, left_hand: Vector3, right_hand: Vector3, forward :=
 	var right := frame.basis.x
 	var shoulder_c := frame.origin
 	var neck := metrics.neck_from_head(head)
-	var sh_w := metrics.get_shoulder_width() * 0.5
-	var sh_l := shoulder_c - right * sh_w
-	var sh_r := shoulder_c + right * sh_w
+	var sh_l := metrics.shoulder(frame, HandState.LEFT)
+	var sh_r := metrics.shoulder(frame, HandState.RIGHT)
 	# таз под плечами, с учётом наклона корпуса
 	var torso_len := metrics.shoulder_height() - metrics.hip_height()
 	var pelvis := shoulder_c - Vector3.UP * torso_len
@@ -162,8 +163,8 @@ func pose(head: Transform3D, left_hand: Vector3, right_hand: Vector3, forward :=
 	var l2 := metrics.forearm_length()
 	var lw := IK.clamp_reach(sh_l, left_hand, l1 + l2)
 	var rw := IK.clamp_reach(sh_r, right_hand, l1 + l2)
-	var le := IK.two_bone(sh_l, lw, l1, l2, sh_l - right * 0.3 + Vector3.DOWN * 0.4 - fwd * 0.1)
-	var re := IK.two_bone(sh_r, rw, l1, l2, sh_r + right * 0.3 + Vector3.DOWN * 0.4 - fwd * 0.1)
+	var le := metrics.elbow(frame, HandState.LEFT, lw)
+	var re := metrics.elbow(frame, HandState.RIGHT, rw)
 	_segment("upper_arm_l", sh_l, le)
 	_segment("forearm_l", le, lw)
 	_segment("upper_arm_r", sh_r, re)

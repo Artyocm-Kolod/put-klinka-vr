@@ -17,7 +17,7 @@ static func grip_pose(origin: Vector3, axis: Vector3, edge: Vector3) -> Transfor
 static func set_hand(h: HandState, xf: Transform3D, dt: float) -> void:
 	if dt > 0.0 and h.tracked:
 		h.lin_vel = (xf.origin - h.xform.origin) / dt
-		h.ang_vel = PDFollow.rotation_error(h.xform.basis, xf.basis) / dt
+		h.ang_vel = HandFollow.rotation_error(h.xform.basis, xf.basis) / dt
 	h.xform = xf
 	h.aim = xf
 	h.tracked = true

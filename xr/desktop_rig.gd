@@ -21,6 +21,7 @@ var _keys := {}
 
 
 func _ready() -> void:
+	process_priority = -100
 	camera = Camera3D.new()
 	camera.fov = 80.0
 	camera.near = 0.03
@@ -102,7 +103,7 @@ func _process(delta: float) -> void:
 		var h := hands[i]
 		if delta > 0.0:
 			h.lin_vel = (h.xform.origin - _prev_xf[i].origin) / delta
-			h.ang_vel = PDFollow.rotation_error(_prev_xf[i].basis, h.xform.basis) / delta
+			h.ang_vel = HandFollow.rotation_error(_prev_xf[i].basis, h.xform.basis) / delta
 		_prev_xf[i] = h.xform
 		h.update_edges()
 		h.haptic_amp = 0.0

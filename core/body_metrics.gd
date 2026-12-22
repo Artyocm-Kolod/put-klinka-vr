@@ -105,6 +105,22 @@ func body_frame(head: Transform3D, forward: Vector3 = Vector3.ZERO) -> Transform
 	return Transform3D(Basis.looking_at(fwd, Vector3.UP), origin)
 
 
+## Плечевой сустав: side — HandState.LEFT / RIGHT, frame — из body_frame().
+func shoulder(frame: Transform3D, side: int) -> Vector3:
+	var k := 0.5 if side == HandState.RIGHT else -0.5
+	return frame.origin + frame.basis.x * get_shoulder_width() * k
+
+
+## Оценка локтя по плечу и запястью: локоть смотрит вниз и чуть наружу.
+func elbow(frame: Transform3D, side: int, wrist: Vector3) -> Vector3:
+	var sh := shoulder(frame, side)
+	var out := frame.basis.x * (0.3 if side == HandState.RIGHT else -0.3)
+	var l1 := upper_arm_length()
+	var l2 := forearm_length()
+	var w := IK.clamp_reach(sh, wrist, l1 + l2)
+	return IK.two_bone(sh, w, l1, l2, sh + out + Vector3.DOWN * 0.4 + frame.basis.z * 0.1)
+
+
 ## Перевод точки из нормированных координат техники (доли роста, система тела)
 ## в мировые координаты.
 func denormalize_point(frame: Transform3D, p_norm: Vector3) -> Vector3:

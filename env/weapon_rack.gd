@@ -11,7 +11,7 @@ var slots: Array[Transform3D] = []   # позы оружия на стойке (
 
 func setup(k: Kind) -> void:
 	kind = k
-	collision_layer = Layers.ENV
+	collision_layer = Layers.RACK
 	collision_mask = 0
 	var wood := StandardMaterial3D.new()
 	wood.albedo_color = Color(0.17, 0.1, 0.06)

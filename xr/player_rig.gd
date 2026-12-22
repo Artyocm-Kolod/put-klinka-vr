@@ -9,9 +9,11 @@ var aim_nodes: Array[XRController3D] = []
 var hands: Array[HandState] = [HandState.new(HandState.LEFT), HandState.new(HandState.RIGHT)]
 var snap_turn_enabled := true
 var _turn_latched := false
+var _prev_local: Array = [null, null]   # поза контроллера в осях рига, прошлый кадр
 
 
 func _ready() -> void:
+	process_priority = -100      # первым в кадре: остальные берут уже свежие руки
 	camera = XRCamera3D.new()
 	camera.name = "Camera"
 	camera.near = 0.03
@@ -60,8 +62,23 @@ static func _resolve_pose(c: XRController3D, candidates: Array[StringName]) -> v
 			return
 
 
-func _process(_delta: float) -> void:
-	var rig_basis := global_transform.basis
+## Скорость руки — по изменению позы внутри рига: не зависит от того, в каких
+## осях её отдаёт система, и не скачет при повороте игрока рывком.
+func _update_velocity(h: HandState, local: Transform3D, delta: float) -> void:
+	var prev: Variant = _prev_local[h.side]
+	_prev_local[h.side] = local if h.tracked else null
+	if prev == null or not h.tracked or delta < 1e-5:
+		h.lin_vel = Vector3.ZERO
+		h.ang_vel = Vector3.ZERO
+		return
+	var b := global_transform.basis
+	var lin := b * ((local.origin - (prev as Transform3D).origin) / delta)
+	var ang := b * (HandFollow.rotation_error((prev as Transform3D).basis, local.basis) / delta)
+	h.lin_vel = h.lin_vel.lerp(lin, 0.6)
+	h.ang_vel = h.ang_vel.lerp(ang, 0.6)
+
+
+func _process(delta: float) -> void:
 	for side in [HandState.LEFT, HandState.RIGHT]:
 		var h: HandState = hands[side]
 		var g: XRController3D = grip_nodes[side]
@@ -71,10 +88,7 @@ func _process(_delta: float) -> void:
 		h.tracked = g.get_has_tracking_data()
 		h.xform = g.global_transform
 		h.aim = a.global_transform if a.get_has_tracking_data() else g.global_transform
-		var pose := g.get_pose()
-		if pose:
-			h.lin_vel = rig_basis * pose.linear_velocity
-			h.ang_vel = rig_basis * pose.angular_velocity
+		_update_velocity(h, g.transform, delta)
 		h.grip = g.get_float(&"grip")
 		h.trigger = g.get_float(&"trigger")
 		h.stick = g.get_vector2(&"primary")

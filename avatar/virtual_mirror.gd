@@ -12,6 +12,7 @@ var _tracked: Array[Dictionary] = []   # {source: Node3D, copy: Node3D}
 
 
 func setup(z: float, metrics: BodyMetrics) -> void:
+	process_priority = 50        # после кистей и оружия — отражение без отставания
 	plane_z = z
 	root = Node3D.new()
 	root.name = "Reflected"
@@ -19,6 +20,7 @@ func setup(z: float, metrics: BodyMetrics) -> void:
 	root.transform = reflection()
 	avatar = Mannequin.new()
 	avatar.name = "Avatar"
+	avatar.own_hands = false
 	root.add_child(avatar)
 	avatar.setup(metrics, Mannequin.Style.SOLID)
 
@@ -65,6 +67,12 @@ func track_node(source: Node3D) -> Node3D:
 	root.add_child(copy)
 	_tracked.append({"source": source, "copy": copy})
 	return copy
+
+
+## Кисть игрока в отражении. Рукав не нужен: предплечье есть у аватара.
+func track_hand(hv: HandVisual) -> void:
+	var copy := track_node(hv)
+	(copy.get_node("Sleeve") as Node3D).visible = false
 
 
 func untrack(source: Node3D) -> void:

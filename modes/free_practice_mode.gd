@@ -42,7 +42,7 @@ func tick(delta: float) -> void:
 			break
 	if w == null:
 		return
-	var st := BladeMath.monouchi_state(w.spec, w.global_transform, w.linear_velocity, w.angular_velocity)
+	var st := BladeMath.monouchi_state(w.spec, w.pose(), w.com_velocity(), w.spin())
 	var res := _tracker.feed(st, delta)
 	if not res.is_empty():
 		_report(res)

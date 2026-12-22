@@ -66,14 +66,14 @@
 ## Для разработчиков
 
 - Движок: Godot 4.8-stable, рендерер Mobile, физика Jolt; плагин [godot_openxr_vendors](https://github.com/GodotVR/godot_openxr_vendors) 5.2.1 скачивается скриптом `tools/fetch_addons.sh` (версия и SHA-256 закреплены).
-- Модули: `xr/` (OpenXR, риг), `input/` (хват: `katana_solver`, `glaive_solver`, `grab_controller`), `physics/` (PD-регулятор), `weapons/` (параметры, процедурные меши, физическое тело), `scoring/` (хасудзи, взмахи), `avatar/` (манекен, ИК, зеркало), `env/` (залы), `ui/` (панели в VR), `audio/` (процедурный звук), `storage/` (сохранение со схемой и миграциями), `modes/` (режимы), `techniques/` (данные техник), `ai/` (противник).
+- Модули: `xr/` (OpenXR, риг), `input/` (хват: `katana_solver`, `glaive_solver`, `grab_controller`), `physics/` (следование оружия за руками, упор при контакте), `weapons/` (параметры, процедурные меши, физическое тело), `scoring/` (хасудзи, взмахи), `avatar/` (манекен, ИК, зеркало), `env/` (залы), `ui/` (панели в VR), `audio/` (процедурный звук), `storage/` (сохранение со схемой и миграциями), `modes/` (режимы), `techniques/` (данные техник), `ai/` (противник).
 - Логика отделена от сцены и покрыта тестами на [GUT](https://github.com/bitwes/Gut) (без шлема):
   ```bash
   godot --headless --path . --import
   godot --headless --path . --xr-mode off -s addons/gut/gut_cmdln.gd -gconfig=res://.gutconfig.json
   ```
 - Проверка, что все скрипты компилируются: `godot --headless --path . --xr-mode off res://tools/ci/check_scripts.tscn`.
-- Снимки экрана на ПК без шлема: `godot --path . --xr-mode off res://tools/dev/shots.tscn -- <папка>`; управление на ПК — `xr/desktop_rig.gd`.
+- Снимки экрана на ПК без шлема: `godot --path . --xr-mode off res://tools/dev/shots.tscn -- <папка>` (кисти крупно — `hands_shot.tscn`); управление на ПК — `xr/desktop_rig.gd`.
 - Шрифты Noto Sans и Noto Sans JP урезаны до нужных символов: `python3 tools/subset_fonts.py <папка с NotoSans-VF.ttf и NotoSansJP-VF.ttf>`; тест `test_fonts.gd` следит, чтобы в данных не появилось символов без глифов.
 - CI (`.github/workflows/build.yml`): тесты → экспорт APK (Gradle) → проверка подписи и манифеста → релиз. Без зелёных тестов релиза нет. Ключ подписи хранится в секретах репозитория `ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS`.
 

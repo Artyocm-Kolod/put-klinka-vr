@@ -72,7 +72,7 @@ func test_solver_two_hands_and_left_handed() -> void:
 		var xf: Transform3D = res["xform"]
 		assert_lt(rad_to_deg((-xf.basis.z).angle_to(axis)), 0.5, "ось через обе руки (левша=%s)" % left_handed)
 		assert_lt((xf * WeaponSpec.point_at(spec.grip_slots[0])).distance_to(front_x.origin), 0.002)
-		var g: PDFollow.Gains = res["gains"]
+		var g: HandFollow.Gains = res["gains"]
 		assert_gt(g.max_torque, solver.wrist_torque * 2.0, "двумя руками держать сильнее")
 
 
@@ -94,7 +94,7 @@ func test_smoothing_converges_and_is_fast_when_swinging() -> void:
 	var b := Basis(Vector3.RIGHT, 1.0)
 	var slow := KatanaGrip.smooth_basis(a, b, DT, 0.0)
 	var fast := KatanaGrip.smooth_basis(a, b, DT, 8.0)
-	var e_slow := PDFollow.rotation_error(slow, b).length()
-	var e_fast := PDFollow.rotation_error(fast, b).length()
+	var e_slow := HandFollow.rotation_error(slow, b).length()
+	var e_fast := HandFollow.rotation_error(fast, b).length()
 	assert_lt(e_fast, e_slow, "при быстром движении сглаживание почти не запаздывает")
 	assert_lt(e_fast, 0.1)

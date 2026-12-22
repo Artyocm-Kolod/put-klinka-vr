@@ -8,16 +8,22 @@ extends GripSolver
 ##   (ось -Z позы хвата), клинок может смотреть в сторону большого пальца или
 ##   мизинца — это запоминается при взятии (знак s), как и поворот лезвия
 ##   относительно кисти (roll).
-## * Одна рука: держит в любой точке; вес и рычаг ощущаются через ограничение
-##   момента кисти (см. PDFollow.compute).
+## * Одна рука: держит в любой точке. Древко всегда в кулаке; вес чувствуется
+##   только как лёгкое запаздывание поворота, тем заметнее, чем дальше хват от
+##   центра масс (heft). Перелёта и раскачки у такого запаздывания нет.
 ## * Две руки: ось древка проходит через обе руки, расстояние любое.
 ## * Скольжение: grip + курок ослабляют хват — древко скользит через ладонь,
 ##   место хвата u обновляется по фактическому положению. Отпустил курок —
 ##   хват снова жёсткий.
 ## * Перехват: отпустить одну руку и взять в другом месте, пока держит вторая.
 
+const HEFT_TAU_MAX := 0.045      # с, хват у самой пятки
+const HEFT_LEVER := 1.2          # м, рычаг для наибольшего запаздывания
+
 var left_handed := false
 var _prev_edge := Vector3.ZERO
+var _heft_basis := Basis()
+var _has_heft := false
 ## Признак свободного скольжения вдоль оси (передаётся оружию)
 var axial_free := false
 
@@ -25,6 +31,25 @@ var axial_free := false
 func _init() -> void:
 	hand_force = 230.0
 	wrist_torque = 9.0
+
+
+func reset() -> void:
+	super.reset()
+	_has_heft = false
+	_prev_edge = Vector3.ZERO
+
+
+## Инерция одноручного хвата: ориентация догоняет кисть с задержкой tau.
+func heft(spec: WeaponSpec, raw: Transform3D, pivot: Vector3, u: float, dt: float) -> Transform3D:
+	var tau := HEFT_TAU_MAX * clampf(absf(u - spec.com_u) / HEFT_LEVER, 0.0, 1.0)
+	if not _has_heft or tau < 1e-3:
+		_heft_basis = raw.basis
+		_has_heft = true
+		return raw
+	var q0 := _heft_basis.orthonormalized().get_rotation_quaternion()
+	var q1 := raw.basis.orthonormalized().get_rotation_quaternion()
+	_heft_basis = Basis(q0.slerp(q1, 1.0 - exp(-dt / tau)))
+	return Transform3D(_heft_basis, pivot - _heft_basis * (raw.affine_inverse() * pivot))
 
 
 static func is_loose(hand: HandState) -> bool:
@@ -137,8 +162,9 @@ func solve(spec: WeaponSpec, current: Transform3D, holders: Dictionary, hands: D
 			holders[s]["u"] = rel["u"]
 			holders[s]["roll"] = rel["roll"]
 			holders[s]["s"] = rel["s"]
-	var target: Transform3D
-	var hand_point: Vector3
+	var raw: Transform3D
+	var pivot: Vector3
+	var key := ""
 	var count := sides.size()
 	var separation := 0.0
 	var loose_count := 0
@@ -148,18 +174,26 @@ func solve(spec: WeaponSpec, current: Transform3D, holders: Dictionary, hands: D
 	if count >= 2:
 		var a: int = sides[0]
 		var b: int = sides[1]
-		var ha := predicted(hands[a])
-		var hb := predicted(hands[b])
-		target = two_hand_pose(ha, holders[a], is_loose(hands[a]), hb, holders[b], is_loose(hands[b]), current, _prev_edge)
-		hand_point = (ha.origin + hb.origin) * 0.5
+		var ha: Transform3D = hands[a].xform
+		var hb: Transform3D = hands[b].xform
+		var la := is_loose(hands[a])
+		var lb := is_loose(hands[b])
+		raw = two_hand_pose(ha, holders[a], la, hb, holders[b], lb, current, _prev_edge)
+		pivot = (ha.origin + hb.origin) * 0.5
+		if la != lb:
+			pivot = hb.origin if la else ha.origin
 		separation = absf(float(holders[a]["u"]) - float(holders[b]["u"]))
 		axial_free = loose_count == 2
+		_has_heft = false
+		key = "2:%s%s" % [la, lb]
 	else:
 		var s: int = sides[0]
-		var hx := predicted(hands[s])
-		target = one_hand_pose(hx, holders[s], _prev_edge)
-		hand_point = hx.origin
+		var hx: Transform3D = hands[s].xform
+		pivot = hx.origin
+		raw = heft(spec, one_hand_pose(hx, holders[s], _prev_edge), pivot, float(holders[s]["u"]), dt)
 		axial_free = loose_count == 1
+		key = "1:%d" % s
+	var target := settle(raw, pivot, key, dt)
 	_prev_edge = -target.basis.y
 	var vel := finite_velocities(target, dt)
 	var g := gains_for(count, separation)
@@ -169,7 +203,7 @@ func solve(spec: WeaponSpec, current: Transform3D, holders: Dictionary, hands: D
 		"xform": target,
 		"lin_vel": vel[0],
 		"ang_vel": vel[1],
-		"hand_point": hand_point,
 		"gains": g,
 		"axial_free": axial_free,
+		"teleported": teleported,
 	}

@@ -41,7 +41,7 @@ func _swing(flat: bool) -> Dictionary:
 		TestBot.set_hand(right, hs[1], DT)
 		grab._update_targets(DT)
 		await wait_physics_frames(1)
-		var st := BladeMath.monouchi_state(w.spec, w.global_transform, w.linear_velocity, w.angular_velocity)
+		var st := BladeMath.monouchi_state(w.spec, w.pose(), w.com_velocity(), w.spin())
 		var r := tracker.feed(st, DT)
 		if not r.is_empty():
 			res = r

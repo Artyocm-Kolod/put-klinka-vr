@@ -56,10 +56,12 @@ static func front_side(left_handed: bool) -> int:
 
 
 ## Сглаживание ориентации: чем быстрее движение, тем меньше сглаживание
-## (фильтр в духе One Euro), чтобы не было дрожи и не было задержки удара.
+## (фильтр в духе One Euro). В покое убирает дрожь, на любом заметном
+## движении выключается полностью — меч не отстаёт от рук.
 static func smooth_basis(prev: Basis, target: Basis, dt: float, angular_speed: float) -> Basis:
-	var tau := lerpf(0.045, 0.004, clampf(angular_speed / 4.0, 0.0, 1.0))
-	var k := 1.0 - exp(-dt / maxf(tau, 1e-4))
+	var tau := lerpf(0.025, 0.0, clampf(angular_speed / 1.5, 0.0, 1.0))
+	if tau < 1e-4:
+		return target
 	var q0 := prev.orthonormalized().get_rotation_quaternion()
 	var q1 := target.orthonormalized().get_rotation_quaternion()
-	return Basis(q0.slerp(q1, k))
+	return Basis(q0.slerp(q1, 1.0 - exp(-dt / tau)))

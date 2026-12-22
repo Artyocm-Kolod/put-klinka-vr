@@ -57,7 +57,7 @@ func drive(speed: float, quality: float) -> void:
 
 func _process(_delta: float) -> void:
 	if weapon and weapon.is_held():
-		var st := BladeMath.monouchi_state(weapon.spec, weapon.global_transform, weapon.linear_velocity, weapon.angular_velocity)
+		var st := BladeMath.monouchi_state(weapon.spec, weapon.pose(), weapon.com_velocity(), weapon.spin())
 		drive(st["speed"], st["quality"])
 	elif weapon:
 		drive(0.0, 0.0)

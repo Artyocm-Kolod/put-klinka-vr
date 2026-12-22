@@ -61,20 +61,28 @@ func test_swing_tracker_segments_and_weights() -> void:
 func test_rotation_error_axis_angle() -> void:
 	var a := Basis()
 	var b := Basis(Vector3.UP, 0.8)
-	var e := PDFollow.rotation_error(a, b)
+	var e := HandFollow.rotation_error(a, b)
 	assert_true(e.is_equal_approx(Vector3.UP * 0.8))
 	# кратчайший путь
 	var c := Basis(Vector3.UP, deg_to_rad(350.0))
-	assert_almost_eq(PDFollow.rotation_error(a, c).length(), deg_to_rad(10.0), 1e-4)
+	assert_almost_eq(HandFollow.rotation_error(a, c).length(), deg_to_rad(10.0), 1e-4)
 
 
-func test_pd_compute_limits_hand_torque() -> void:
-	var g := PDFollow.Gains.new(55.0, 50.0, 400.0, 5.0)
-	var res := PDFollow.compute(2.5, Vector3(1.0, 1.0, 0.001), Vector3.ZERO, Basis(),
-		Vector3.ZERO, Vector3.ZERO, Vector3.ZERO, Basis(Vector3.RIGHT, 1.0),
-		Vector3.ZERO, Vector3.ZERO, Vector3(0, -9.8, 0), 1.0 / 90.0, g, Vector3.ZERO)
-	var torque: Vector3 = res[1]
-	assert_almost_eq(torque.length(), 5.0, 1e-3, "момент кисти ограничен")
-	assert_gt(float(res[2]), 0.5, "насыщение")
-	var force: Vector3 = res[0]
-	assert_almost_eq(force.y, 2.5 * 9.8, 0.01, "рука компенсирует вес")
+func test_drive_reaches_target_in_one_step() -> void:
+	var dt := 1.0 / 90.0
+	# в свободном воздухе — ровно в цель за шаг, какой бы ни была ошибка
+	var v := HandFollow.drive(Vector3(0.3, -0.1, 0.0), Vector3(5, 0, 0), dt, dt)
+	assert_true((v * dt).is_equal_approx(Vector3(0.3, -0.1, 0.0)))
+
+
+func test_drive_limited_never_overshoots() -> void:
+	var dt := 1.0 / 90.0
+	var x := 0.0
+	var v := Vector3.ZERO
+	var worst := 0.0
+	for i in range(180):
+		v = HandFollow.drive_limited(v, Vector3(2.0 - x, 0, 0), Vector3.ZERO, 0.04, dt, 230.0)
+		x += v.x * dt
+		worst = maxf(worst, x)
+	assert_almost_eq(x, 2.0, 1e-3)
+	assert_lt(worst, 2.02, "сила ограничена, но цель не проскакиваем")

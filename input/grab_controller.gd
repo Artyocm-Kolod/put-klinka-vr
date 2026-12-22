@@ -15,6 +15,11 @@ var enabled := true
 var haptics_scale := 1.0
 
 
+func _init() -> void:
+	# после рига (он читает контроллеры), до отрисовки кистей и зеркала
+	process_priority = -50
+
+
 func setup(left: HandState, right: HandState) -> void:
 	hands[HandState.LEFT] = left
 	hands[HandState.RIGHT] = right
@@ -77,7 +82,7 @@ func find_grabbable(hand: HandState) -> Weapon:
 	for w in weapons:
 		if not is_instance_valid(w) or not w.visible:
 			continue
-		var local := w.global_transform.affine_inverse() * hand.xform.origin
+		var local := w.pose().affine_inverse() * hand.xform.origin
 		if not w.spec.can_grab_at(local):
 			continue
 		var c := w.spec.closest_on_axis(local)
@@ -93,8 +98,8 @@ func grab(side: int, w: Weapon) -> void:
 	var solver: GripSolver = solvers[w]
 	if w.holders.is_empty():
 		solver.reset()
-	var attach := solver.make_attach(w.spec, w.global_transform, hand, w.occupied_slots(side))
-	var local_hand := w.global_transform.affine_inverse() * hand.xform
+	var attach := solver.make_attach(w.spec, w.pose(), hand, w.occupied_slots(side))
+	var local_hand := w.pose().affine_inverse() * hand.xform
 	w.attach_hand(side, float(attach["u"]), local_hand)
 	for k in attach.keys():
 		w.holders[side][k] = attach[k]
@@ -147,7 +152,8 @@ func _update_targets(delta: float) -> void:
 		var res := solver.solve(w.spec, w.global_transform, w.holders, hands, maxf(delta, 1e-4))
 		if res.is_empty():
 			continue
-		w.set_target(res["xform"], res["lin_vel"], res["ang_vel"], res["hand_point"], res["gains"], bool(res.get("axial_free", false)))
+		w.set_target(res["xform"], res["lin_vel"], res["ang_vel"], res["gains"],
+			bool(res.get("axial_free", false)), bool(res.get("teleported", false)))
 		# лёгкая постоянная вибрация, пока оружие упирается
 		if w.block_amount > 0.3:
 			for s in w.holders.keys():
@@ -169,15 +175,9 @@ func _on_weapon_contact(other: Object, point: Vector3, impulse: float, _u: float
 		Sfx.play_at(kind, point, strength)
 
 
-## Позиция кисти для отрисовки: на оружии, если держит, иначе — контроллер.
+## Поза кисти для отрисовки: всегда контроллер. Исключение — оружие упёрлось.
 func hand_visual_xform(side: int) -> Transform3D:
 	var hand: HandState = hands[side]
 	if held.has(side):
-		var w: Weapon = held[side]
-		var attach: Dictionary = w.holders.get(side, {})
-		if attach.has("u"):
-			var u := float(attach["u"])
-			var axis_point := w.global_transform * WeaponSpec.point_at(u)
-			# ориентация кисти — от контроллера, позиция — на оси оружия
-			return Transform3D(hand.xform.basis, axis_point)
+		return (held[side] as Weapon).hand_pose(hand.xform)
 	return hand.xform

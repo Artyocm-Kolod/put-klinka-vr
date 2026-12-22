@@ -1,8 +1,13 @@
 class_name Weapon
 extends RigidBody3D
-## Физическое оружие. Следует за руками через PD-регулятор с ограничением
-## силы и момента хвата (PDFollow), упирается в чужое оружие и цели,
-## показывает призрачный контур там, где реальный контроллер.
+## Физическое оружие.
+##
+## Пока оружие ничего не касается, оно жёстко сидит в руках: меш рисуется
+## ровно в позе от контроллеров, без задержки и без «центра масс».
+## Физическое тело идёт следом и нужно для столкновений. При контакте
+## рисуется тело: оно упирается с ограниченной силой рук, а призрачный
+## контур показывает, где настоящий контроллер. После контакта оружие
+## плавно возвращается в руки.
 
 signal contact(other: Object, point: Vector3, impulse: float, u: float)
 
@@ -19,18 +24,28 @@ var has_target := false
 var target_xform := Transform3D()
 var target_lin_vel := Vector3.ZERO    # скорость точки начала координат оружия
 var target_ang_vel := Vector3.ZERO
-var target_hand_point := Vector3.ZERO # точка приложения хвата (средняя между руками)
-var gains := PDFollow.Gains.new()
+var gains := HandFollow.Gains.new()
 var axial_free := false               # древко скользит через ослабленный хват
 
 # Отклонение физического оружия от цели (0 — нет, 1 — сильно заблокировано).
 var block_amount := 0.0
-var torque_saturation := 0.0
 var owner_is_player := true
 var show_ghost := true
 
 var _contact_cooldown := {}
 var _last_contact_time := -10.0
+
+const CONTACT_HOLD := 0.05       # с, сколько после касания оружие ещё считается упёртым
+const REJOIN_TIME := 0.12        # с, возврат в руки после упора или при взятии
+const REJOIN_TAU := 0.04
+const MAX_PREDICT := 0.025       # с, упреждение цели между кадрами
+const SLIDE_FRICTION := 4.0      # Н·с/м, трение ладони при ослабленном хвате
+const GRAVITY := Vector3(0.0, -9.8, 0.0)
+
+var _contact_hold := 0.0
+var _rejoin := 0.0               # 0 — оружие ещё не в руках, 1 — жёстко в руках
+var _was_blocked := false        # возврат идёт после упора (а не после взятия)
+var _target_age := 0.0
 
 
 func setup(weapon_spec: WeaponSpec, is_player := true) -> void:
@@ -45,8 +60,7 @@ func setup(weapon_spec: WeaponSpec, is_player := true) -> void:
 	contact_monitor = true
 	max_contacts_reported = 6
 	can_sleep = true
-	angular_damp = 0.2
-	linear_damp = 0.05
+	_set_free_dynamics(true)
 	var pm := PhysicsMaterial.new()
 	pm.friction = 0.6 if spec.material == "wood" else 0.35
 	pm.bounce = 0.15
@@ -76,10 +90,17 @@ func setup(weapon_spec: WeaponSpec, is_player := true) -> void:
 func _set_layers(free: bool) -> void:
 	if free:
 		collision_layer = Layers.FREE_WEAPON
-		collision_mask = Layers.ENV | Layers.PLAYER_WEAPON | Layers.OPP_WEAPON | Layers.FREE_WEAPON
+		collision_mask = Layers.ENV | Layers.RACK | Layers.PLAYER_WEAPON | Layers.OPP_WEAPON | Layers.FREE_WEAPON
 	else:
 		collision_layer = Layers.PLAYER_WEAPON if owner_is_player else Layers.OPP_WEAPON
 		collision_mask = Layers.weapon_mask(owner_is_player)
+
+
+## Свободное оружие падает само, в руках тяжесть и трение воздуха выключены.
+func _set_free_dynamics(free: bool) -> void:
+	gravity_scale = 1.0 if free else 0.0
+	angular_damp = 0.2 if free else 0.0
+	linear_damp = 0.05 if free else 0.0
 
 
 func _build_collision() -> void:
@@ -135,21 +156,17 @@ func _build_collision() -> void:
 
 # --- Хват ----------------------------------------------------------------------
 
-## Средняя координата хвата по всем держащим рукам.
-func grip_u_center() -> float:
-	if holders.is_empty():
-		return spec.com_u
-	var sum := 0.0
-	for side in holders:
-		sum += float(holders[side]["u"])
-	return sum / holders.size()
-
-
 func is_held() -> bool:
 	return not holders.is_empty()
 
 
 func attach_hand(side: int, u: float, local_hand: Transform3D) -> void:
+	if holders.is_empty():
+		_contact_hold = 0.0
+		_rejoin = 0.0
+		_was_blocked = false
+		block_amount = 0.0
+		_set_free_dynamics(false)
 	holders[side] = {"u": u, "local_hand": local_hand}
 	freeze = false
 	sleeping = false
@@ -159,14 +176,21 @@ func attach_hand(side: int, u: float, local_hand: Transform3D) -> void:
 func detach_hand(side: int) -> void:
 	holders.erase(side)
 	if holders.is_empty():
-		has_target = false
-		ghost.visible = false
+		detach_all()
 		_set_layers(true)
 
 
 func detach_all() -> void:
 	holders.clear()
+	if has_target and mesh_instance and mesh_instance.top_level:
+		# дальше оружие летит оттуда, где его видел игрок
+		global_transform = mesh_instance.global_transform
 	has_target = false
+	block_amount = 0.0
+	_set_free_dynamics(true)
+	if mesh_instance:
+		mesh_instance.top_level = false
+		mesh_instance.transform = Transform3D.IDENTITY
 	if ghost:
 		ghost.visible = false
 
@@ -187,53 +211,102 @@ func rest_at(xform: Transform3D) -> void:
 	global_transform = xform
 	linear_velocity = Vector3.ZERO
 	angular_velocity = Vector3.ZERO
-	_set_layers(true)
+	# на стойке ни с чем не сталкивается: не мешает снимать соседнее оружие
+	collision_layer = 0
+	collision_mask = 0
 
 
-func set_target(xform: Transform3D, lin_vel: Vector3, ang_vel: Vector3, hand_point: Vector3, g: PDFollow.Gains, slide := false) -> void:
+## Поза от рук на текущий кадр. teleported — игрока перенесли (поворот рывком):
+## тело ставится в цель сразу, а не летит через зал.
+func set_target(xform: Transform3D, lin_vel: Vector3, ang_vel: Vector3, g: HandFollow.Gains, slide := false, teleported := false) -> void:
 	has_target = true
 	axial_free = slide
 	target_xform = xform
 	target_lin_vel = lin_vel
 	target_ang_vel = ang_vel
-	target_hand_point = hand_point
 	gains = g
+	_target_age = 0.0
+	if teleported:
+		global_transform = xform
+		linear_velocity = Vector3.ZERO
+		angular_velocity = Vector3.ZERO
+	sync_visual()
+
+
+## Меш: в свободном воздухе — точно в цели, при упоре — там, где тело.
+func sync_visual() -> void:
+	if not has_target or not is_held():
+		return
+	mesh_instance.top_level = true
+	mesh_instance.global_transform = global_transform.interpolate_with(target_xform, _rejoin)
+
+
+func is_blocked() -> bool:
+	return _contact_hold > 0.0
+
+
+## Где рисовать кисть, держащую оружие: на контроллере. Только при упоре
+## кисть останавливается вместе с оружием.
+func hand_pose(controller: Transform3D) -> Transform3D:
+	if not has_target or not _was_blocked or _rejoin >= 1.0:
+		return controller
+	var stopped := mesh_instance.global_transform * target_xform.affine_inverse() * controller
+	return stopped.interpolate_with(controller, _rejoin)
 
 
 # --- Физика --------------------------------------------------------------------
 
 func _integrate_forces(state: PhysicsDirectBodyState3D) -> void:
-	var dt := state.step
 	if has_target and is_held():
-		var xf := state.transform
-		var com_w := xf * spec.com_local()
-		var target_com := target_xform * spec.com_local()
-		# скорость ЦМ цели: v + ω × r
-		var target_com_vel := target_lin_vel + target_ang_vel.cross(target_com - target_xform.origin)
-		# Сила рук приложена в точке хвата НА оружии (а не там, где сейчас
-		# контроллеры): иначе при отставании оружия плечо r уходит с оси и
-		# появляется ложный момент вдоль древка — тонкая глефа раскручивается.
-		var hand_point := xf * WeaponSpec.point_at(grip_u_center())
-		var res := PDFollow.compute(spec.mass, spec.inertia, com_w, xf.basis,
-			state.linear_velocity, state.angular_velocity, target_com, target_xform.basis,
-			target_com_vel, target_ang_vel, state.total_gravity, dt, gains, hand_point)
-		var force: Vector3 = res[0]
-		if axial_free:
-			# ослабленный хват: вдоль оси рука не держит — только трение ладони
-			var axis := (-xf.basis.z).normalized()
-			force -= axis * force.dot(axis)
-			force -= axis * state.linear_velocity.dot(axis) * 4.0
-		state.apply_central_force(force)
-		state.apply_torque(res[1])
-		torque_saturation = res[2]
-		var pos_err := com_w.distance_to(target_com)
-		var rot_err := PDFollow.rotation_error(xf.basis, target_xform.basis).length()
-		var raw_block := clampf(maxf((pos_err - 0.02) / 0.08, (rot_err - 0.12) / 0.5), 0.0, 1.0)
-		block_amount = lerpf(block_amount, raw_block, 0.3)
-	else:
-		block_amount = 0.0
-		torque_saturation = 0.0
+		_follow_hands(state)
 	_process_contacts(state)
+
+
+func _follow_hands(state: PhysicsDirectBodyState3D) -> void:
+	var dt := state.step
+	if _is_touching(state):
+		_contact_hold = CONTACT_HOLD
+		_rejoin = 0.0
+		_was_blocked = true
+	else:
+		_contact_hold = maxf(_contact_hold - dt, 0.0)
+		if _contact_hold <= 0.0:
+			_rejoin = minf(_rejoin + dt / REJOIN_TIME, 1.0)
+	# цель пришла в прошлом кадре — сдвигаем её на конец этого шага
+	_target_age = minf(_target_age + dt, MAX_PREDICT)
+	var tgt := HandFollow.advance(target_xform, target_lin_vel, target_ang_vel, _target_age)
+	var xf := state.transform
+	var pos_err := tgt * spec.com_local() - xf * spec.com_local()
+	var rot_err := HandFollow.rotation_error(xf.basis, tgt.basis)
+	var com_vel := _target_com_velocity()
+	var v: Vector3
+	var w: Vector3
+	if is_blocked():
+		v = HandFollow.drive_limited(state.linear_velocity, pos_err, com_vel, REJOIN_TAU, dt, gains.max_force / spec.mass)
+		w = HandFollow.drive_limited(state.angular_velocity, rot_err, target_ang_vel, REJOIN_TAU, dt, gains.max_torque / spec.inertia.x)
+	else:
+		var tau := 1.0 / lerpf(1.0 / REJOIN_TAU, 1.0 / dt, _rejoin)
+		v = HandFollow.drive(pos_err, com_vel, tau, dt)
+		w = HandFollow.drive(rot_err, target_ang_vel, tau, dt)
+	if axial_free:
+		# ослабленный хват: вдоль оси рука не держит — тяжесть и трение ладони
+		var axis := (-xf.basis.z).normalized()
+		var along := (state.linear_velocity + GRAVITY * dt).dot(axis) * exp(-SLIDE_FRICTION / spec.mass * dt)
+		v = v.slide(axis) + axis * along
+	state.linear_velocity = v
+	state.angular_velocity = w
+	var raw_block := 0.0
+	if is_blocked():
+		raw_block = clampf(maxf((pos_err.length() - 0.02) / 0.08, (rot_err.length() - 0.12) / 0.5), 0.0, 1.0)
+	block_amount = lerpf(block_amount, raw_block, 0.3)
+
+
+## Настоящее касание: Jolt сообщает и о телах, которые лишь рядом (импульс 0).
+static func _is_touching(state: PhysicsDirectBodyState3D) -> bool:
+	for i in range(state.get_contact_count()):
+		if state.get_contact_impulse(i).length() > 1e-4:
+			return true
+	return false
 
 
 func _process_contacts(state: PhysicsDirectBodyState3D) -> void:
@@ -269,18 +342,39 @@ func _process(_delta: float) -> void:
 			mat.albedo_color.a = 0.15 + 0.3 * block_amount
 
 
-# --- Кинематика для оценки ----------------------------------------------------
+# --- Кинематика для оценки и звука ---------------------------------------------
+# В руках скорость берётся от движения рук: у тела она скачет от шага к шагу.
+
+func _target_com_velocity() -> Vector3:
+	return target_lin_vel + target_ang_vel.cross(target_xform.basis * spec.com_local())
+
+
+func _moves_with_hands() -> bool:
+	return has_target and is_held() and not is_blocked()
+
+
+## Поза, которую видит игрок.
+func pose() -> Transform3D:
+	return mesh_instance.global_transform if mesh_instance else global_transform
+
+
+## Скорость центра масс.
+func com_velocity() -> Vector3:
+	return _target_com_velocity() if _moves_with_hands() else linear_velocity
+
+
+func spin() -> Vector3:
+	return target_ang_vel if _moves_with_hands() else angular_velocity
+
 
 ## Скорость точки оружия, заданной в локальных координатах.
 func velocity_at_local(local_point: Vector3) -> Vector3:
-	var com_w := global_transform * spec.com_local()
-	var p := global_transform * local_point
-	return linear_velocity + angular_velocity.cross(p - com_w)
+	return com_velocity() + spin().cross(pose().basis * (local_point - spec.com_local()))
 
 
 func world_point(local_point: Vector3) -> Vector3:
-	return global_transform * local_point
+	return pose() * local_point
 
 
 func tip_world() -> Vector3:
-	return global_transform * spec.tip_point()
+	return pose() * spec.tip_point()

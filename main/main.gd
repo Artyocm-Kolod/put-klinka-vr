@@ -104,7 +104,7 @@ func _build_player() -> void:
 		add_child(hv)
 		hv.setup(side)
 		hand_visuals.append(hv)
-		mirror.track_node(hv)
+		mirror.track_hand(hv)
 		var lp := LaserPointer.new()
 		lp.name = "Laser%d" % side
 		add_child(lp)
@@ -208,7 +208,7 @@ func _rebuild_world() -> void:
 			n.queue_free()
 	_build_world()
 	for hv in hand_visuals:
-		mirror.track_node(hv)
+		mirror.track_hand(hv)
 	_place_rig()
 	_spawn_weapons()
 	on_settings_changed()
@@ -338,15 +338,17 @@ func _process(delta: float) -> void:
 	if lh.menu_pressed or rh.menu_pressed:
 		toggle_menu()
 	_try_place_menu()
+	var body := metrics.body_frame(head)
 	for side in [HandState.LEFT, HandState.RIGHT]:
 		var hv := hand_visuals[side]
 		var h: HandState = rig.call("get_hand", side)
 		hv.visible = h.tracked
 		hv.global_transform = grab.hand_visual_xform(side)
+		hv.aim_forearm(metrics.elbow(body, side, hv.wrist_world()))
 		# луч не мешает, пока рука держит оружие и меню закрыто
 		lasers[side].enabled = menu_open or wrist.visible or not grab.is_holding(side)
 	if mirror.visible:
-		mirror.pose_avatar(head, hand_visuals[HandState.LEFT].global_position, hand_visuals[HandState.RIGHT].global_position, delta)
+		mirror.pose_avatar(head, hand_visuals[HandState.LEFT].wrist_world(), hand_visuals[HandState.RIGHT].wrist_world(), delta)
 	wrist.update_pose(head, delta)
 	notice.follow(head, delta)
 	if mode:

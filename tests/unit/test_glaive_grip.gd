@@ -40,7 +40,7 @@ func test_attach_reversed_fist() -> void:
 	assert_eq(float(att["s"]), -1.0, "кулак развёрнут к пятке")
 	# и поза восстанавливается из такой руки
 	var back := GlaiveSolver.one_hand_pose(_hand_on(w, -1.0, false), att)
-	assert_lt(PDFollow.rotation_error(back.basis, w.basis).length(), 1e-3)
+	assert_lt(HandFollow.rotation_error(back.basis, w.basis).length(), 1e-3)
 
 
 func test_one_hand_pose_reproduces_weapon() -> void:
@@ -50,7 +50,7 @@ func test_one_hand_pose_reproduces_weapon() -> void:
 	var att := GlaiveSolver.relative_attach(spec, w, hand)
 	var pose := GlaiveSolver.one_hand_pose(hand, att)
 	assert_lt(pose.origin.distance_to(w.origin), 1e-3)
-	assert_lt(PDFollow.rotation_error(pose.basis, w.basis).length(), 1e-3)
+	assert_lt(HandFollow.rotation_error(pose.basis, w.basis).length(), 1e-3)
 	# рука двигается — оружие следует жёстко
 	var moved := Transform3D(Basis(Vector3.UP, 0.5), Vector3(0.1, 0.2, 0)) * hand
 	var pose2 := GlaiveSolver.one_hand_pose(moved, att)
@@ -71,7 +71,7 @@ func test_two_hand_axis_through_hands_any_distance() -> void:
 		for h in [move * ha, move * hb]:
 			var local: Vector3 = pose.affine_inverse() * h.origin
 			assert_lt(Vector2(local.x, local.y).length(), 1e-3, "рука на оси древка (%s)" % str(pair))
-		assert_lt(PDFollow.rotation_error(pose.basis, (move * w).basis).length(), 1e-3)
+		assert_lt(HandFollow.rotation_error(pose.basis, (move * w).basis).length(), 1e-3)
 
 
 func test_lead_hand_switch() -> void:
@@ -106,7 +106,7 @@ func test_slide_updates_grip_point() -> void:
 	hands[HandState.RIGHT] = _hand(HandState.RIGHT, rigid, true)
 	res = solver.solve(spec, w, holders, hands, DT)
 	assert_true(bool(res["axial_free"]))
-	var g: PDFollow.Gains = res["gains"]
+	var g: HandFollow.Gains = res["gains"]
 	assert_lt(g.max_torque, solver.gains_for(2, 1.0).max_torque, "ослабленный хват держит слабее")
 
 
@@ -129,7 +129,7 @@ func test_regrip_while_other_hand_holds() -> void:
 	assert_almost_eq(float(holders[HandState.LEFT]["u"]), -0.15, 1e-4)
 	res = solver.solve(spec, w, holders, hands, DT)
 	var pose: Transform3D = res["xform"]
-	assert_lt(PDFollow.rotation_error(pose.basis, w.basis).length(), 1e-3)
+	assert_lt(HandFollow.rotation_error(pose.basis, w.basis).length(), 1e-3)
 
 
 func test_two_hands_hold_stronger_and_wider_is_stronger() -> void:
