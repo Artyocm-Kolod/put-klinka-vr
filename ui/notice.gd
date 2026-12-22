@@ -32,6 +32,10 @@ func show_text(text: String, seconds := 3.0, color := UITheme.TEXT) -> void:
 	_timer = seconds
 
 
+func clear() -> void:
+	_label.visible = false
+
+
 func follow(head: Transform3D, delta: float) -> void:
 	_head = head
 	if not _label.visible:

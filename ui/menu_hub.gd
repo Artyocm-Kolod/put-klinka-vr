@@ -48,7 +48,7 @@ func main_screen() -> Control:
 	v.add_child(UIKit.title("Путь клинка  道", "VR-тренажёр: катана и глефа · версия %s" % ProjectSettings.get_setting("application/config/version", "")))
 	var modes: Array = app.call("available_modes")
 	for m in modes:
-		var btn := UIKit.button(str(m["title"]), func() -> void: app.call("start_mode", m["id"]), 62, 30)
+		var btn := UIKit.button(str(m["title"]), func() -> void: app.call("choose_mode", m["id"]), 62, 30)
 		btn.disabled = not bool(m.get("enabled", true))
 		v.add_child(btn)
 	var row := UIKit.hbox()
@@ -111,6 +111,8 @@ func settings_screen() -> Control:
 		bool(Store.get_setting("mirror", true)), func(val: Variant) -> void: _apply_setting("mirror", bool(val))))
 	list.add_child(UIKit.selector("Поворот стиком", [[true, "Рывком 45°"], [false, "Выключен"]],
 		bool(Store.get_setting("snap_turn", true)), func(val: Variant) -> void: _apply_setting("snap_turn", bool(val))))
+	list.add_child(UIKit.selector("Шаги в оценке ударов", [[true, "Учитывать"], [false, "Стою на месте"]],
+		bool(Store.get_setting("score_step", true)), func(val: Variant) -> void: _apply_setting("score_step", bool(val))))
 	list.add_child(UIKit.selector("Контур контроллера", [[true, "Показывать"], [false, "Скрыть"]],
 		bool(Store.get_setting("show_ghost", true)), func(val: Variant) -> void: _apply_setting("show_ghost", bool(val))))
 	v.add_child(list)
@@ -129,11 +131,114 @@ func help_screen() -> Control:
 	var text := """[b]Взять оружие[/b] — коснитесь его рукой и зажмите кнопку хвата (grip). Отпустите обе руки — оружие упадёт.
 [b]Катана двумя руками[/b] — правая рука у цубы, левая у касиры (у левши наоборот). Режим меняется в настройках.
 [b]Глефа[/b] — хват в любой точке древка. Курок при зажатом хвате ослабляет кисть: древко скользит через ладонь.
+[b]Урок[/b] — A или X: показ и пауза. B или Y: повторить самому. Встаньте в исходную стойку, дождитесь щелчка и бейте; оценка появится сама.
+[b]Субури[/b] — A или X: начать заново, B или Y: закончить раньше.
 [b]Меню[/b] — кнопка ≡ на левом контроллере или меню на запястье: поверните левое запястье к себе.
 [b]Луч[/b] — наведите контроллер на панель, курок — нажать, стик — прокрутка.
 [b]Поворот[/b] — стик неведущей руки (рывком на 45°).
 [b]Призрачный контур[/b] — показывает, где на самом деле ваш контроллер, когда оружие упёрлось.
 Безопасность: используется граница Guardian вашего Quest. Освободите место — размах катаны около 2 м, глефы — до 3 м."""
 	v.add_child(UIKit.rich(text, 26))
+	v.add_child(UIKit.button("Понятия: хасудзи, дзансин, маай…", func() -> void: show_screen(concepts_screen), 62, 27))
 	_footer(v)
 	return v
+
+
+# --- Техники и субури ----------------------------------------------------------
+
+func categories_screen() -> Control:
+	var lib := TechniqueLibrary.shared()
+	var v := UIKit.vbox(12)
+	v.add_child(UIKit.title("Разбор техники", "Призрак показывает, вы повторяете, программа ставит оценку"))
+	for cat in TechniqueSchema.CATEGORIES:
+		var list := lib.by_category(cat)
+		if list.is_empty():
+			continue
+		var tried := 0
+		for t in list:
+			if int(Store.technique_stats(t.id)["attempts"]) > 0:
+				tried += 1
+		v.add_child(UIKit.button("%s   %d из %d" % [TechniqueSchema.CATEGORIES[cat], tried, list.size()],
+			func() -> void: show_screen(technique_list.bind(cat)), 74, 32))
+	v.add_child(UIKit.button("Понятия: хасудзи, дзансин, маай…", func() -> void: show_screen(concepts_screen), 62, 27))
+	_footer(v)
+	return v
+
+
+func technique_list(category: String) -> Control:
+	var v := UIKit.vbox(10)
+	v.add_child(UIKit.title(str(TechniqueSchema.CATEGORIES[category])))
+	for t in TechniqueLibrary.shared().by_category(category):
+		var st := Store.technique_stats(t.id)
+		var mark := ""
+		if int(st["attempts"]) > 0:
+			mark = "   лучший %.0f%s" % [st["best"], " ✓" if st["mastered"] else ""]
+		var tid := t.id
+		v.add_child(UIKit.button("%s%s" % [t.full_title(), mark], func() -> void: show_screen(technique_card.bind(tid)), 68, 28))
+	_footer(v)
+	return v
+
+
+func technique_card(tid: String) -> Control:
+	var lib := TechniqueLibrary.shared()
+	var t := lib.get_technique(tid)
+	var v := UIKit.vbox(12)
+	v.add_child(UIKit.title(t.full_title(), str(t.data["name"]["romaji"])))
+	v.add_child(UIKit.button("Начать урок", func() -> void: app.call("start_lesson", tid), 78, 34))
+	var st := Store.technique_stats(tid)
+	if int(st["attempts"]) > 0:
+		v.add_child(UIKit.label("Попыток %d · лучший %.0f · средний %.0f · последний %.0f" % [st["attempts"], st["best"], st["avg"], st["last"]], 26, UITheme.GOOD))
+	var text := str(t.data["summary"]) + "\n\n"
+	for h in t.data["hints"]:
+		text += "• %s\n" % h
+	text += "\n[b]Стойки:[/b] %s → %s\n" % [TechniqueSchema.STANCES[t.data["start_stance"]], TechniqueSchema.STANCES[t.data["end_stance"]]]
+	var names := PackedStringArray()
+	for c in t.data["concepts"]:
+		names.append(str(lib.concepts[c]["name"]))
+	if names.size() > 0:
+		text += "[b]Понятия:[/b] %s\n" % ", ".join(names)
+	text += "[b]Надёжность[/b] — %s\n[b]Источники:[/b] %s" % [TechniqueSchema.RELIABILITY[t.data["reliability"]], lib.source_text(t)]
+	v.add_child(UIKit.rich(text, 26))
+	_footer(v)
+	return v
+
+
+func concepts_screen() -> Control:
+	var v := UIKit.vbox(12)
+	v.add_child(UIKit.title("Понятия", "Что они значат и как их видит программа"))
+	var concepts := TechniqueLibrary.shared().concepts
+	var text := ""
+	for c in concepts:
+		text += "[color=#%s][b]%s[/b][/color]\n%s\n[color=#%s]%s[/color]\n\n" % [UITheme.GOLD.to_html(false),
+			concepts[c]["name"], concepts[c]["text"], UITheme.TEXT_DIM.to_html(false), concepts[c]["check"]]
+	v.add_child(UIKit.rich(text.strip_edges(), 26))
+	_footer(v)
+	return v
+
+
+func suburi_screen() -> Control:
+	var v := UIKit.vbox(10)
+	v.add_child(UIKit.title("Субури 素振り", "Подходы взмахов со счётом, метрономом и разбором сторон"))
+	var ex := []
+	for t in TechniqueLibrary.shared().by_category("suburi"):
+		ex.append([t.id, t.title_ru()])
+	v.add_child(_choice("Упражнение", ex, "suburi_id"))
+	var by_time := bool(Store.get_setting("suburi_by_time", false))
+	v.add_child(UIKit.selector("Подход", [[false, "На счёт"], [true, "На время"]], by_time, func(val: Variant) -> void:
+		Store.set_setting("suburi_by_time", bool(val))
+		show_screen(suburi_screen, false)))
+	if by_time:
+		v.add_child(_choice("Длительность", [[30, "30 с"], [60, "1 мин"], [120, "2 мин"], [180, "3 мин"]], "suburi_time"))
+	else:
+		v.add_child(_choice("Взмахов", [[10, "10"], [20, "20"], [30, "30"], [50, "50"], [100, "100"]], "suburi_count"))
+	v.add_child(_choice("Подходов", [[1, "1"], [2, "2"], [3, "3"], [5, "5"]], "suburi_sets"))
+	v.add_child(_choice("Отдых", [[10, "10 с"], [20, "20 с"], [40, "40 с"], [60, "1 мин"]], "suburi_rest"))
+	v.add_child(_choice("Метроном", [[0, "Выключен"], [30, "30 в мин"], [40, "40 в мин"], [50, "50 в мин"], [60, "60 в мин"], [75, "75 в мин"], [90, "90 в мин"]], "suburi_bpm"))
+	v.add_child(_choice("Призрак", [[true, "Показывает"], [false, "Скрыт"]], "suburi_ghost"))
+	v.add_child(UIKit.button("Начать", func() -> void: app.call("start_mode", "suburi"), 78, 34))
+	_footer(v)
+	return v
+
+
+func _choice(caption: String, options: Array, key: String) -> Control:
+	return UIKit.selector(caption, options, Store.get_setting(key), func(val: Variant) -> void: Store.set_setting(key, val))

@@ -170,7 +170,7 @@ func spawn_weapon(weapon_id: String, for_player := true) -> Weapon:
 	return w
 
 
-func return_weapons() -> void:
+func return_weapons(say := true) -> void:
 	for side in [HandState.LEFT, HandState.RIGHT]:
 		grab.release(side)
 	var si := 0
@@ -180,12 +180,18 @@ func return_weapons() -> void:
 		else:
 			w.rest_at(sword_rack.slot_global(si))
 			si += 1
-	show_notice("Оружие возвращено на стойки", 2.0)
+	if mode is StageMode:
+		# в уроке стойки далеко: меч возвращается прямо к ученику
+		(mode as StageMode).offer_sword()
+	elif say:
+		show_notice("Оружие возвращено на стойки", 2.0)
 
 
 func set_weapon_variant(key: String, val: Variant) -> void:
 	Store.set_setting(key, val)
 	_spawn_weapons()
+	if mode:
+		mode.world_changed()
 
 
 func set_hall(hall_id: String) -> void:
@@ -212,6 +218,8 @@ func _rebuild_world() -> void:
 	_place_rig()
 	_spawn_weapons()
 	on_settings_changed()
+	if mode:
+		mode.world_changed()
 	show_notice("Зал: %s" % ("европейский" if str(Store.get_setting("hall", "dojo")) == "euro" else "додзё"), 2.0)
 
 
@@ -220,30 +228,77 @@ func _rebuild_world() -> void:
 func available_modes() -> Array:
 	return [
 		{"id": "free", "title": "Свободная практика", "enabled": true},
-		{"id": "lesson", "title": "Разбор техники — этап 2", "enabled": false},
-		{"id": "suburi", "title": "Субури — этап 2", "enabled": false},
+		{"id": "lesson", "title": "Разбор техники", "enabled": true},
+		{"id": "suburi", "title": "Субури 素振り", "enabled": true},
 		{"id": "cutting", "title": "Рубка мишеней — этап 3", "enabled": false},
 		{"id": "kata", "title": "Ката с партнёром — этап 5", "enabled": false},
 		{"id": "sparring", "title": "Спарринг с ИИ — этап 5", "enabled": false},
 	]
 
 
+## Выбор в главном меню: у урока и субури сначала свой экран настройки.
+func choose_mode(mode_id: String) -> void:
+	match mode_id:
+		"lesson":
+			menu.show_screen(menu.categories_screen)
+		"suburi":
+			menu.show_screen(menu.suburi_screen)
+		_:
+			start_mode(mode_id)
+
+
 func start_mode(mode_id: String) -> void:
-	var m: GameMode = null
 	match mode_id:
 		"free":
-			m = FreePracticeMode.new()
+			_set_mode(FreePracticeMode.new())
 		"calibration":
-			m = CalibrationMode.new()
-	if m == null:
+			_set_mode(CalibrationMode.new())
+		"suburi":
+			_set_mode(SuburiMode.new())
+
+
+## Урок по технике. Если урок уже идёт — просто меняет технику.
+func start_lesson(technique_id: String) -> void:
+	if mode is LessonMode:
+		(mode as LessonMode).open(technique_id)
+		close_menu()
 		return
+	var m := LessonMode.new()
+	m.technique_id = technique_id
+	_set_mode(m)
+
+
+## Меню сразу на нужном экране — кнопки «К списку» и «Настроить подход».
+func open_techniques(category: String) -> void:
+	open_menu()
+	menu.show_screen(menu.categories_screen)
+	menu.show_screen(menu.technique_list.bind(category))
+
+
+func open_suburi() -> void:
+	open_menu()
+	menu.show_screen(menu.suburi_screen)
+
+
+func _set_mode(m: GameMode) -> void:
+	var from_stage := mode is StageMode
 	if mode:
 		mode.exit()
 		mode.queue_free()
 	mode = m
+	notice.clear()
 	add_child(mode)
+	if from_stage and not (m is StageMode):
+		# урок держал игрока в центре зала — возвращаем к зеркалу и стойкам
+		if m is FreePracticeMode:
+			_place_rig_back()
+		return_weapons(false)
 	mode.enter(self)
 	close_menu()
+
+
+func _place_rig_back() -> void:
+	rig.call("place_player", hall.player_spot, hall.player_forward)
 
 
 func start_calibration() -> void:
@@ -297,7 +352,10 @@ func toggle_menu() -> void:
 
 func recenter() -> void:
 	rig.call("recenter")
-	rig.call("place_player", hall.player_spot, hall.player_forward)
+	if mode is StageMode:
+		(mode as StageMode).place()
+	else:
+		rig.call("place_player", hall.player_spot, hall.player_forward)
 
 
 func show_notice(text: String, seconds := 3.0) -> void:
@@ -320,6 +378,8 @@ func set_left_handed(on: bool) -> void:
 	Store.mark_dirty()
 	on_settings_changed()
 	_rebind_wrist()
+	if mode:
+		mode.refresh()
 
 
 func set_refresh_rate(hz: int) -> void:

@@ -3,8 +3,8 @@ extends RefCounted
 ## Тема интерфейса: шрифты Noto Sans (+ Noto Sans JP для кандзи и каны),
 ## тёмные полупрозрачные панели, киноварный акцент.
 
-const BG := Color(0.07, 0.07, 0.08, 0.92)
-const PANEL := Color(0.12, 0.12, 0.14, 0.96)
+const BG := Color(0.07, 0.07, 0.08)     # непрозрачный: сквозь панель не должен светить зал
+const PANEL := Color(0.12, 0.12, 0.14)
 const ACCENT := Color(0.78, 0.2, 0.17)
 const ACCENT_HI := Color(0.92, 0.32, 0.25)
 const GOLD := Color(0.86, 0.7, 0.38)

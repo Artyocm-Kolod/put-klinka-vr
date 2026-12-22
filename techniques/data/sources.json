@@ -1,0 +1,53 @@
+{
+	"znkr_kata": {
+		"title": "Нихон кэндо ката, стандарт ZNKR (по пособию, не по оригиналу)",
+		"orig": "日本剣道形"
+	},
+	"znkr_kihon": {
+		"title": "Базовые техники кэндо с боккэном, ZNKR, 2003 (по пособию, не по оригиналу)",
+		"orig": "木刀による剣道基本技稽古法"
+	},
+	"znkr_iai": {
+		"title": "Сэйтэй иай, стандарт ZNKR (по пересказам, не по оригиналу)",
+		"orig": "全日本剣道連盟居合"
+	},
+	"quinlan": {
+		"title": "S. D. Quinlan. Nihon Kendo no Kata & Kihon Bokuto Waza, Kingston Kendo Club, 2013",
+		"url": "https://kendo.studentorg.berkeley.edu/wp-content/uploads/2013/09/KendoKata.pdf"
+	},
+	"wiki_hasso": {
+		"title": "Википедия: Hassō-no-kamae",
+		"url": "https://en.wikipedia.org/wiki/Hass%C5%8D-no-kamae"
+	},
+	"wiki_suburi": {
+		"title": "Википедия: Suburi",
+		"url": "https://en.wikipedia.org/wiki/Suburi"
+	},
+	"wiki_kesa": {
+		"title": "Словарь терминов иайдо (funet.fi)",
+		"url": "https://www.funet.fi/~magi/harrasteet/iaido/sanasto.html"
+	},
+	"akban": {
+		"title": "AKBAN wiki: Seitei gata, Kesagiri",
+		"url": "https://www.akban.org/wiki/Seitei_gata_-_Kesagiri_袈裟切り"
+	},
+	"kendo_guide_joge": {
+		"title": "Kendo-Guide: Jogeburi",
+		"url": "https://www.kendo-guide.com/jogeburi.html"
+	},
+	"kendo_guide_haya": {
+		"title": "Kendo-Guide: Haya Suburi",
+		"url": "https://www.kendo-guide.com/haya_suburi.html"
+	},
+	"kendo_guide_foot": {
+		"title": "Kendo-Guide: Footwork",
+		"url": "https://www.kendo-guide.com/footwork.html"
+	},
+	"kendo_rtd": {
+		"title": "Kendo notes: Footwork (kendo.readthedocs.io)",
+		"url": "https://kendo.readthedocs.io/en/latest/basic/footwork.html"
+	},
+	"general": {
+		"title": "Упрощённая общая техника, не по конкретной школе"
+	}
+}

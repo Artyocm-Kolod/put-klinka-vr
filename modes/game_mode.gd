@@ -22,6 +22,16 @@ func tick(_delta: float) -> void:
 	pass
 
 
+## Поменялись настройки: ведущая рука, меч, рост.
+func refresh() -> void:
+	pass
+
+
+## Зал пересобран: режим заново ставит игрока и свои предметы.
+func world_changed() -> void:
+	refresh()
+
+
 ## Мода хочет, чтобы главное меню не открывалось поверх неё (калибровка).
 func blocks_menu() -> bool:
 	return false

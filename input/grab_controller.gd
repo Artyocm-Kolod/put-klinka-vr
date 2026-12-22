@@ -103,6 +103,10 @@ func grab(side: int, w: Weapon) -> void:
 	w.attach_hand(side, float(attach["u"]), local_hand)
 	for k in attach.keys():
 		w.holders[side][k] = attach[k]
+	if attach.has("other_u"):
+		for s in w.holders:
+			if s != side:
+				w.holders[s]["u"] = attach["other_u"]
 	held[side] = w
 	hand.rumble(0.35 * haptics_scale, 0.05)
 	grabbed.emit(w, side)

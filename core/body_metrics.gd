@@ -105,6 +105,13 @@ func body_frame(head: Transform3D, forward: Vector3 = Vector3.ZERO) -> Transform
 	return Transform3D(Basis.looking_at(fwd, Vector3.UP), origin)
 
 
+## Обратное к body_frame(): где голова, если известен центр плеч и куда она смотрит.
+func head_from_shoulders(shoulder_center: Vector3, look: Basis) -> Transform3D:
+	var drop := eye_height() - shoulder_height() - 0.07 * scale()
+	var neck := shoulder_center + Vector3.UP * drop
+	return Transform3D(look, neck - look * (Vector3(0.0, -0.07, 0.09) * scale()))
+
+
 ## Плечевой сустав: side — HandState.LEFT / RIGHT, frame — из body_frame().
 func shoulder(frame: Transform3D, side: int) -> Vector3:
 	var k := 0.5 if side == HandState.RIGHT else -0.5

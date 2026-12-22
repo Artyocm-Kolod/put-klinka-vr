@@ -113,6 +113,45 @@ func technique_stats(id: String) -> Dictionary:
 	return stats[id]
 
 
+## Итог попытки урока: статистика по технике и строка в журнале.
+func record_attempt(id: String, score: float, side := "center", measures := {}) -> void:
+	var s := technique_stats(id)
+	var n := int(s["attempts"])
+	s["attempts"] = n + 1
+	s["avg"] = (float(s["avg"]) * n + score) / (n + 1)
+	s["best"] = maxf(float(s["best"]), score)
+	s["last"] = score
+	var recent: Array = s.get("recent", [])
+	recent.append(snappedf(score, 0.1))
+	while recent.size() > 5:
+		recent.remove_at(0)
+	s["recent"] = recent
+	# освоено — пять попыток подряд не ниже 80
+	s["mastered"] = bool(s["mastered"]) or (recent.size() == 5 and recent.min() >= 80.0)
+	if side != "center":
+		_add_side(s, side, 1, score)
+	append_history({"t": int(Time.get_unix_time_from_system()), "kind": "lesson", "id": id, "score": snappedf(score, 0.1), "m": measures})
+
+
+## Итог субури: стороны учитываются по каждому взмаху.
+func record_suburi(id: String, summary: Dictionary) -> void:
+	record_attempt(id, float(summary["score"]))
+	var s := technique_stats(id)
+	var sides: Dictionary = summary["sides"]
+	for sd in sides:
+		_add_side(s, sd, int(sides[sd]["reps"]), float(sides[sd]["score"]))
+	var h: Array = data["history"]
+	h.back()["kind"] = "suburi"
+	h.back()["m"] = {"reps": summary["reps"], "clean": summary["clean"], "time": snappedf(summary["time"], 0.1), "weak": summary["weak_side"]}
+
+
+func _add_side(s: Dictionary, side: String, count: int, score: float) -> void:
+	var rec: Array = s["side"][side]
+	var n := int(rec[0])
+	rec[1] = (float(rec[1]) * n + score * count) / maxf(n + count, 1)
+	rec[0] = n + count
+
+
 func append_history(entry: Dictionary) -> void:
 	var h: Array = data["history"]
 	h.append(entry)

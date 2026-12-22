@@ -28,11 +28,20 @@ func reset() -> void:
 func make_attach(spec: WeaponSpec, weapon_xform: Transform3D, hand: HandState, occupied: Array) -> Dictionary:
 	var local := weapon_xform.affine_inverse() * hand.xform.origin
 	var touch_u := -local.z
-	var u := spec.grip_u_for(touch_u, occupied)
-	# первая рука всегда встаёт к цубе, если место свободно
-	if occupied.is_empty() and spec.grip_slots.size() > 0:
-		u = spec.grip_slots[0]
-	return {"u": u}
+	if spec.grip_slots.size() < 2 or not two_hand_mode:
+		# одна рука ведёт меч — её место всегда у цубы
+		return {"u": spec.grip_slots[0] if occupied.is_empty() and spec.grip_slots.size() > 0 else spec.grip_u_for(touch_u, occupied)}
+	var tsuba := spec.grip_slots[0]
+	var kashira := spec.grip_slots[1]
+	if occupied.is_empty():
+		# ведущая рука — у цубы; вторая остаётся там, где взялась
+		var front := hand.side == KatanaGrip.front_side(left_handed)
+		return {"u": tsuba if front else spec.grip_u_for(touch_u, [])}
+	# Вторая рука: кто ближе к острию, тот у цубы. Иначе меч перевернулся бы
+	# остриём к игроку, когда первой взялась нижняя рука.
+	if touch_u >= float(occupied[0]):
+		return {"u": tsuba, "other_u": kashira}
+	return {"u": kashira, "other_u": tsuba}
 
 
 func solve(spec: WeaponSpec, _current: Transform3D, holders: Dictionary, hands: Dictionary, dt: float) -> Dictionary:

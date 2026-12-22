@@ -14,6 +14,7 @@ var _mat: Material
 var _skin_mat: Material
 var feet := [Vector3(-0.12, 0, 0), Vector3(0.12, 0, 0)]
 var feet_locked := false
+var foot_dirs := [Vector3.ZERO, Vector3.ZERO]   # куда смотрят носки (ноль — вперёд)
 var _feet_init := false
 var pelvis_hint := Vector3.ZERO
 var own_hands := true        # false — кисти рисует кто-то другой (копии рук игрока в зеркале)
@@ -191,17 +192,21 @@ func pose(head: Transform3D, left_hand: Vector3, right_hand: Vector3, forward :=
 	for leg in legs:
 		var hip: Vector3 = leg[0]
 		var foot: Vector3 = leg[1]
+		var toe: Vector3 = foot_dirs[0 if leg[2] == "l" else 1]
+		if toe == Vector3.ZERO:
+			toe = fwd
 		var ankle := foot + Vector3.UP * 0.07 * s
 		var t1 := metrics.thigh_length()
 		var t2 := metrics.shin_length()
 		var anc := IK.clamp_reach(hip, ankle, t1 + t2)
-		var knee := IK.two_bone(hip, anc, t1, t2, hip + fwd * 0.6 + Vector3.DOWN * 0.2)
+		var knee := IK.two_bone(hip, anc, t1, t2, hip + toe * 0.6 + Vector3.DOWN * 0.2)
 		_segment("thigh_" + leg[2], hip, knee)
 		_segment("shin_" + leg[2], knee, anc)
-		_segment("foot_" + leg[2], anc - fwd * 0.04 * s, anc + fwd * 0.16 * s + Vector3.DOWN * 0.04 * s)
+		_segment("foot_" + leg[2], anc - toe * 0.04 * s, anc + toe * 0.16 * s + Vector3.DOWN * 0.04 * s)
 
 
-func set_feet(left: Vector3, right: Vector3) -> void:
+func set_feet(left: Vector3, right: Vector3, left_dir := Vector3.ZERO, right_dir := Vector3.ZERO) -> void:
 	feet = [left, right]
+	foot_dirs = [left_dir, right_dir]
 	feet_locked = true
 	_feet_init = true

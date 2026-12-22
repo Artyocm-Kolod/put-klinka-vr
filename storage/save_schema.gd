@@ -25,6 +25,17 @@ static func default_settings() -> Dictionary:
 		"katana_variant": "katana",     # "katana", "bokken", "iaito"
 		"glaive_variant": "glaive",     # "glaive", "glaive_hook"
 		"slow_motion": 1.0,
+		"lesson_view": "back",          # ракурс призрака: back, mirror, side, self
+		"lesson_speed": 0.5,            # скорость показа
+		"score_step": true,             # учитывать шаг в оценке удара
+		"suburi_id": "joge_buri",
+		"suburi_by_time": false,
+		"suburi_count": 20,
+		"suburi_time": 60,
+		"suburi_sets": 3,
+		"suburi_rest": 20,
+		"suburi_bpm": 0,                # 0 — без метронома
+		"suburi_ghost": true,
 	}
 
 
