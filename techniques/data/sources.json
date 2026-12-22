@@ -65,5 +65,17 @@
 	"fiore": {
 		"title": "Fiore de'i Liberi. Поллэкс, Wiktenauer",
 		"url": "https://wiktenauer.com/wiki/Fiore_de'i_Liberi/Poleaxe"
+	},
+	"znkr_iai_notes": {
+		"title": "Методические заметки ZNKR по сэйтэй иай, выпуски 2022 и 2024 (читались в английском переводе)",
+		"orig": "全日本剣道連盟居合"
+	},
+	"kampai_seitei": {
+		"title": "Записи семинаров по сэйтэй иай, Kampai Budokai",
+		"url": "https://kampaibudokai.org/Seiteigata2.htm"
+	},
+	"budo_notes": {
+		"title": "Budo Notes, конспекты по иайдо ZNKR",
+		"url": "https://rickardvh.github.io/budo-notes/iaido/znkr/"
 	}
 }

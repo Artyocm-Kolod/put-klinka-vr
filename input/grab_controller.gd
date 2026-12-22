@@ -13,6 +13,8 @@ var held: Dictionary = {}            # side -> Weapon
 var solvers: Dictionary = {}         # Weapon -> GripSolver
 var enabled := true
 var haptics_scale := 1.0
+var guides: Dictionary = {}          # Weapon -> Callable(поза от рук, dt) -> поза: ножны ведут меч
+var veto := Callable()               # (side, HandState) -> true: рука занята другим
 
 
 func _init() -> void:
@@ -39,6 +41,7 @@ func unregister_weapon(w: Weapon) -> void:
 			held.erase(side)
 	weapons.erase(w)
 	solvers.erase(w)
+	guides.erase(w)
 
 
 func _make_solver(spec: WeaponSpec) -> GripSolver:
@@ -133,7 +136,7 @@ func _process(delta: float) -> void:
 		var hand: HandState = hands.get(side)
 		if hand == null:
 			continue
-		if hand.grip_pressed and not held.has(side):
+		if hand.grip_pressed and not held.has(side) and not (veto.is_valid() and veto.call(side, hand)):
 			var w := find_grabbable(hand)
 			if w:
 				grab(side, w)
@@ -156,12 +159,28 @@ func _update_targets(delta: float) -> void:
 		var res := solver.solve(w.spec, w.global_transform, w.holders, hands, maxf(delta, 1e-4))
 		if res.is_empty():
 			continue
-		w.set_target(res["xform"], res["lin_vel"], res["ang_vel"], res["gains"],
-			bool(res.get("axial_free", false)), bool(res.get("teleported", false)))
+		if guides.has(w):
+			_set_guided(w, res, delta)
+		else:
+			w.set_target(res["xform"], res["lin_vel"], res["ang_vel"], res["gains"],
+				bool(res.get("axial_free", false)), bool(res.get("teleported", false)))
 		# лёгкая постоянная вибрация, пока оружие упирается
 		if w.block_amount > 0.3:
 			for s in w.holders.keys():
 				(hands[s] as HandState).rumble(0.15 * w.block_amount * haptics_scale, 0.03, 60.0)
+
+
+## Ножны не дают клинку идти, куда хочет рука: оружие стоит там, куда пустили,
+## а кисть рисуется на рукояти.
+func _set_guided(w: Weapon, res: Dictionary, delta: float) -> void:
+	var free: Transform3D = res["xform"]
+	var x: Transform3D = guides[w].call(free, maxf(delta, 1e-4))
+	var kept := x.origin.distance_to(free.origin) > 1e-3 or x.basis.z.angle_to(free.basis.z) > 1e-3
+	w.slip = x * free.affine_inverse() if kept else Transform3D.IDENTITY
+	if kept:
+		w.set_target(x, Vector3.ZERO, Vector3.ZERO, res["gains"], false, true)
+	else:
+		w.set_target(x, res["lin_vel"], res["ang_vel"], res["gains"], false, bool(res.get("teleported", false)))
 
 
 func _on_weapon_contact(other: Object, point: Vector3, impulse: float, _u: float, w: Weapon) -> void:

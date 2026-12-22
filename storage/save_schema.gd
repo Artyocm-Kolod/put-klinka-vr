@@ -44,6 +44,13 @@ static func default_settings() -> Dictionary:
 		"kata_speed": 0.75,
 		"kata_demo_speed": 0.5,
 		"kata_guide": true,             # контур меча в повторе
+		"iai_mode": "steps",
+		"iai_speed": 0.75,
+		"iai_demo_speed": 0.5,
+		"iai_guide": true,
+		"iai_view": "side",
+		"iai_saya_up": 0.0,             # см, поправка места ножен на поясе
+		"iai_saya_side": 0.0,
 		"spar_weapon": "katana",        # ваше оружие
 		"spar_foe": "katana",           # оружие противника
 		"spar_level": 1,

@@ -286,11 +286,7 @@ func pairs_screen() -> Control:
 	v.add_child(UIKit.title("Ката с партнёром 形", "Партнёр ведёт атаку по форме, вы отвечаете"))
 	for g in PairForm.GROUPS:
 		var list := PairLibrary.shared().by_group(g)
-		var tried := 0
-		for f in list:
-			if int(Store.technique_stats("pair/" + f.id)["attempts"]) > 0:
-				tried += 1
-		v.add_child(UIKit.button("%s   %d из %d" % [PairForm.GROUPS[g], tried, list.size()],
+		v.add_child(UIKit.button("%s   %d из %d" % [PairForm.GROUPS[g], _tried(list, "pair/"), list.size()],
 			func() -> void: show_screen(pair_list.bind(g)), 74, 32))
 	v.add_child(UIKit.label("Первые три шага сближения опущены: формы начинаются с дистанции одного шага. Освободите около двух метров вперёд.", 24, UITheme.TEXT_DIM))
 	_footer(v)
@@ -298,17 +294,42 @@ func pairs_screen() -> Control:
 
 
 func pair_list(group: String) -> Control:
+	return _form_list(str(PairForm.GROUPS[group]), PairLibrary.shared().by_group(group), "pair/", "start_kata")
+
+
+## Список форм с лучшим результатом: ката и иай.
+func _form_list(title: String, forms: Array, prefix: String, start: String) -> Control:
 	var v := UIKit.vbox(10)
-	v.add_child(UIKit.title(str(PairForm.GROUPS[group])))
-	for f in PairLibrary.shared().by_group(group):
-		var st := Store.technique_stats("pair/" + f.id)
+	v.add_child(UIKit.title(title))
+	for f: BeatForm in forms:
+		var st := Store.technique_stats(prefix + f.id)
 		var mark := ""
 		if int(st["attempts"]) > 0:
 			mark = "   лучший %.0f%s" % [st["best"], " ✓" if st["mastered"] else ""]
 		var fid := f.id
-		v.add_child(UIKit.button("%s%s" % [f.title(), mark], func() -> void: app.call("start_kata", fid), 68, 28))
+		v.add_child(UIKit.button("%s%s" % [f.title(), mark], func() -> void: app.call(start, fid), 68, 28))
 	_footer(v)
 	return v
+
+
+static func _tried(forms: Array, prefix: String) -> int:
+	return forms.filter(func(f: BeatForm) -> bool: return int(Store.technique_stats(prefix + f.id)["attempts"]) > 0).size()
+
+
+func iai_screen() -> Control:
+	var v := UIKit.vbox(12)
+	v.add_child(UIKit.title("Иай 居合", "Меч из ножен: обнажить с ударом, стряхнуть, вложить"))
+	for g in IaiForm.GROUPS:
+		var list := IaiLibrary.shared().by_group(g)
+		v.add_child(UIKit.button("%s   %d из %d" % [IaiForm.GROUPS[g], _tried(list, "iai/"), list.size()],
+			func() -> void: show_screen(iai_list.bind(g)), 74, 30))
+	v.add_child(UIKit.label("Правая рука берёт рукоять, левая — ножны у самого устья: поднесите и зажмите хват. Чтобы вложить меч, подведите остриё к устью. В формах есть повороты кругом — освободите место со всех сторон.", 24, UITheme.TEXT_DIM))
+	_footer(v)
+	return v
+
+
+func iai_list(group: String) -> Control:
+	return _form_list(str(IaiForm.GROUPS[group]), IaiLibrary.shared().by_group(group), "iai/", "start_iai")
 
 
 func sparring_screen() -> Control:

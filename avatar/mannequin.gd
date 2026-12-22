@@ -26,6 +26,11 @@ func setup(m: BodyMetrics, s: Style) -> void:
 	_build()
 
 
+## Другой цвет призрачной фигуры.
+func tint(c: Color) -> void:
+	(_mat as StandardMaterial3D).albedo_color = c
+
+
 static func make_material(s: Style) -> Material:
 	var mat := StandardMaterial3D.new()
 	match s:

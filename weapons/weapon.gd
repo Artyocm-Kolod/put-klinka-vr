@@ -55,6 +55,8 @@ var _pin_time := 0.0
 const PIN_RELEASE := 0.17        # м, насколько увести руки, чтобы выдернуть
 const PIN_MAX := 1.5             # с
 
+var slip := Transform3D.IDENTITY   # на сколько ножны увели оружие от рук
+
 var _contact_hold := 0.0
 var _rejoin := 0.0               # 0 — оружие ещё не в руках, 1 — жёстко в руках
 var _was_blocked := false        # возврат идёт после упора (а не после взятия)
@@ -227,6 +229,7 @@ func detach_all() -> void:
 		# дальше оружие летит оттуда, где его видел игрок
 		global_transform = mesh_instance.global_transform
 	has_target = false
+	slip = Transform3D.IDENTITY
 	pinned = false
 	pass_targets = false
 	block_amount = 0.0
@@ -291,6 +294,7 @@ func is_blocked() -> bool:
 ## Где рисовать кисть, держащую оружие: на контроллере. Только при упоре
 ## кисть останавливается вместе с оружием.
 func hand_pose(controller: Transform3D) -> Transform3D:
+	controller = slip * controller
 	if not has_target or not _was_blocked or _rejoin >= 1.0:
 		return controller
 	var stopped := mesh_instance.global_transform * target_xform.affine_inverse() * controller

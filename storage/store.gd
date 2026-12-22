@@ -162,6 +162,12 @@ func record_pair(id: String, score: float, speed: float) -> void:
 	(data["history"].back() as Dictionary)["kind"] = "pair"
 
 
+## Форма иай целиком.
+func record_iai(id: String, score: float, speed: float) -> void:
+	record_attempt("iai/" + id, score, "center", {"speed": speed})
+	(data["history"].back() as Dictionary)["kind"] = "iai"
+
+
 ## Бой: id — пара оружий, summary — итог SparringMode.
 func record_spar(id: String, summary: Dictionary) -> void:
 	record_attempt("spar/" + id, float(summary["score"]), "center", summary)

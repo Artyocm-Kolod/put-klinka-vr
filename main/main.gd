@@ -232,6 +232,7 @@ func available_modes() -> Array:
 		{"id": "suburi", "title": "Субури 素振り", "enabled": true},
 		{"id": "cutting", "title": "Рубка мишеней 試し斬り", "enabled": true},
 		{"id": "kata", "title": "Ката с партнёром 形", "enabled": true},
+		{"id": "iai", "title": "Иай: меч из ножен 居合", "enabled": true},
 		{"id": "sparring", "title": "Спарринг с противником", "enabled": true},
 	]
 
@@ -247,6 +248,8 @@ func choose_mode(mode_id: String) -> void:
 			menu.show_screen(menu.cutting_screen)
 		"kata":
 			menu.show_screen(menu.pairs_screen)
+		"iai":
+			menu.show_screen(menu.iai_screen)
 		"sparring":
 			menu.show_screen(menu.sparring_screen)
 		_:
@@ -289,6 +292,17 @@ func start_kata(form_id: String) -> void:
 	_set_mode(m)
 
 
+## Форма иай: меч в ножнах, противники воображаемые.
+func start_iai(form_id: String) -> void:
+	if mode is IaiMode:
+		(mode as IaiMode).open(form_id)
+		close_menu()
+		return
+	var m := IaiMode.new()
+	m.form_id = form_id
+	_set_mode(m)
+
+
 ## Меню сразу на нужном экране — кнопки «К списку» и «Настроить подход».
 func open_techniques(category: String) -> void:
 	open_menu()
@@ -310,6 +324,12 @@ func open_pairs(group: String) -> void:
 	open_menu()
 	menu.show_screen(menu.pairs_screen)
 	menu.show_screen(menu.pair_list.bind(group))
+
+
+func open_iai(group: String) -> void:
+	open_menu()
+	menu.show_screen(menu.iai_screen)
+	menu.show_screen(menu.iai_list.bind(group))
 
 
 func open_sparring() -> void:
