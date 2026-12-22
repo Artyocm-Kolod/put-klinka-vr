@@ -10,6 +10,7 @@ var spec: WeaponSpec
 var metrics: BodyMetrics
 var left_handed := false
 var weapon_kind := "katana"       # какое оружие нужно режиму: katana или glaive
+var panel_spot := Vector3(1.2, 0.78, -1.5)   # x, доля роста, z
 var _lost := 0.0
 
 
@@ -165,8 +166,23 @@ func make_panel(px: Vector2i, width: float) -> Panel3D:
 
 func _place_panel(p: Panel3D) -> void:
 	var eye := stage.origin + Vector3.UP * metrics.eye_height()
-	var pos := stage * Vector3(1.2, metrics.height * 0.78, -1.5)
+	var pos := stage * Vector3(panel_spot.x, metrics.height * panel_spot.y, panel_spot.z)
 	p.global_transform = Transform3D(Basis.looking_at(pos - eye, Vector3.UP), pos)
+
+
+## Крупная надпись в зале: подсказка или итог.
+func make_label(size := 52, width := 1300.0) -> Label3D:
+	var l := Label3D.new()
+	l.font = UITheme.font()
+	l.font_size = size
+	l.pixel_size = 0.0013
+	l.outline_size = 18
+	l.outline_modulate = Color(0.04, 0.04, 0.05)
+	l.width = width
+	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	l.vertical_alignment = VERTICAL_ALIGNMENT_BOTTOM
+	app.add_child(l)
+	return l
 
 
 ## Настройки поменялись (левша, другой меч, калибровка).

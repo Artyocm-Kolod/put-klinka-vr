@@ -134,6 +134,8 @@ func help_screen() -> Control:
 [b]Урок[/b] — A или X: показ и пауза. B или Y: повторить самому. Встаньте в исходную стойку, дождитесь щелчка и бейте; оценка появится сама.
 [b]Субури[/b] — A или X: начать заново, B или Y: закончить раньше.
 [b]Рубка[/b] — A или X: новый мат, B или Y: закончить. Плашмя меч отскакивает, медленный удар застревает — отведите руки, чтобы выдернуть.
+[b]Ката с партнёром[/b] — B или Y: начать или вернуться к показу, A или X: пауза, а в повторе — пропустить действие. Круг на полу показывает, где стоять.
+[b]Спарринг[/b] — A или X: начать заново, B или Y: закончить. После удара держите остриё на противнике: без дзансина очко не засчитают.
 [b]Меню[/b] — кнопка ≡ на левом контроллере или меню на запястье: поверните левое запястье к себе.
 [b]Луч[/b] — наведите контроллер на панель, курок — нажать, стик — прокрутка.
 [b]Поворот[/b] — стик неведущей руки (рывком на 45°).
@@ -275,6 +277,56 @@ func cutting_screen() -> Control:
 	}
 	v.add_child(UIKit.rich(str(about[str(Store.get_setting("cut_drill"))]), 26))
 	v.add_child(UIKit.button("Начать", func() -> void: app.call("start_mode", "cutting"), 78, 34))
+	_footer(v)
+	return v
+
+
+func pairs_screen() -> Control:
+	var v := UIKit.vbox(12)
+	v.add_child(UIKit.title("Ката с партнёром 形", "Партнёр ведёт атаку по форме, вы отвечаете"))
+	for g in PairForm.GROUPS:
+		var list := PairLibrary.shared().by_group(g)
+		var tried := 0
+		for f in list:
+			if int(Store.technique_stats("pair/" + f.id)["attempts"]) > 0:
+				tried += 1
+		v.add_child(UIKit.button("%s   %d из %d" % [PairForm.GROUPS[g], tried, list.size()],
+			func() -> void: show_screen(pair_list.bind(g)), 74, 32))
+	v.add_child(UIKit.label("Первые три шага сближения опущены: формы начинаются с дистанции одного шага. Освободите около двух метров вперёд.", 24, UITheme.TEXT_DIM))
+	_footer(v)
+	return v
+
+
+func pair_list(group: String) -> Control:
+	var v := UIKit.vbox(10)
+	v.add_child(UIKit.title(str(PairForm.GROUPS[group])))
+	for f in PairLibrary.shared().by_group(group):
+		var st := Store.technique_stats("pair/" + f.id)
+		var mark := ""
+		if int(st["attempts"]) > 0:
+			mark = "   лучший %.0f%s" % [st["best"], " ✓" if st["mastered"] else ""]
+		var fid := f.id
+		v.add_child(UIKit.button("%s%s" % [f.title(), mark], func() -> void: app.call("start_kata", fid), 68, 28))
+	_footer(v)
+	return v
+
+
+func sparring_screen() -> Control:
+	var v := UIKit.vbox(10)
+	v.add_child(UIKit.title("Спарринг", "Удар засчитывается по правилам: цель, часть клинка, лезвие, скорость, дзансин"))
+	var kinds := [["katana", "Катана"], ["glaive", "Глефа"]]
+	v.add_child(_choice("Ваше оружие", kinds, "spar_weapon"))
+	v.add_child(_choice("У противника", kinds, "spar_foe"))
+	var levels := []
+	for i in range(SparLevel.LEVELS.size()):
+		levels.append([i + 1, "%d. %s" % [i + 1, SparLevel.LEVELS[i]["title"]]])
+	v.add_child(_choice("Уровень", levels, "spar_level"))
+	v.add_child(_choice("Упражнение", [["fight", "Бой"], ["defend", "Только защита"], ["attack", "Только атака"]], "spar_kind"))
+	v.add_child(_choice("Счёт", [[3, "До 3"], [5, "До 5"], [10, "До 10"], [0, "Без счёта"]], "spar_goal"))
+	v.add_child(_choice("Темп противника", [[0.0, "По уровню"], [0.25, "0.25×"], [0.5, "0.5×"], [0.75, "0.75×"], [1.0, "1×"]], "spar_speed"))
+	v.add_child(_choice("Замедленное время", [[1.0, "Выключено"], [0.6, "0.6×"], [0.35, "0.35×"]], "slow_motion"))
+	v.add_child(_choice("Подсказки атак", [[true, "Показывать"], [false, "Скрыть"]], "spar_hints"))
+	v.add_child(UIKit.button("Начать", func() -> void: app.call("start_mode", "sparring"), 78, 34))
 	_footer(v)
 	return v
 

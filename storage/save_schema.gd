@@ -40,6 +40,17 @@ static func default_settings() -> Dictionary:
 		"cut_weapon": "katana",
 		"cut_drill": "free",
 		"cut_count": 12,
+		"kata_mode": "steps",           # с чего начинать повтор: steps или flow
+		"kata_speed": 0.75,
+		"kata_demo_speed": 0.5,
+		"kata_guide": true,             # контур меча в повторе
+		"spar_weapon": "katana",        # ваше оружие
+		"spar_foe": "katana",           # оружие противника
+		"spar_level": 1,
+		"spar_speed": 0.0,              # темп противника, 0 — по уровню
+		"spar_kind": "fight",           # fight, defend, attack
+		"spar_goal": 3,                 # до скольких очков, 0 — без счёта
+		"spar_hints": true,             # называть атаку во время замаха
 	}
 
 

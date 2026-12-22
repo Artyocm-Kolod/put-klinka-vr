@@ -8,6 +8,7 @@ var student: TestStudent
 var t := 0.0
 var playing := false
 var _last_u := {}
+var follow := Callable()         # чужие часы: функция, дающая время техники
 
 
 func setup(a: Node3D) -> void:
@@ -19,7 +20,20 @@ func setup(a: Node3D) -> void:
 
 
 func use(id: String, props := {}) -> void:
-	student = TestStudent.of(id, Store.is_left_handed())
+	_use(TestStudent.of(id, Store.is_left_handed()), props)
+
+
+## Готовая техника вместо записи из библиотеки (роль ученика в парной форме).
+func use_technique(tech: Technique) -> void:
+	var s := TestStudent.new()
+	s.technique = tech
+	s.metrics.left_handed = Store.is_left_handed()
+	s.spec = WeaponSpec.make(tech.weapon)
+	_use(s, {})
+
+
+func _use(s: TestStudent, props: Dictionary) -> void:
+	student = s
 	student.metrics = app.metrics
 	student.place = (app.mode as StageMode).stage
 	for k in props:
@@ -31,6 +45,13 @@ func use(id: String, props := {}) -> void:
 
 ## Взять меч обеими руками: руки приходят к мечу, а не наоборот.
 func grab_sword() -> void:
+	student = null
+	for side in [HandState.LEFT, HandState.RIGHT]:
+		app.rig.get_hand(side).grip = 0.0
+		app.rig.get_hand(side).trigger = 0.0
+	for i in range(3):
+		await get_tree().process_frame
+	(app.mode as StageMode).offer_sword()
 	var w: Weapon = (app.mode as StageMode).find_sword()
 	var x := w.global_transform
 	for side in [HandState.LEFT, HandState.RIGHT]:
@@ -61,7 +82,9 @@ func press(button: String) -> void:
 func _process(delta: float) -> void:
 	if student == null:
 		return
-	if playing:
+	if follow.is_valid():
+		t = float(follow.call())
+	elif playing:
 		t = minf(t + delta * student.speed, student.technique.duration())
 	var x := student.at(t)
 	var p := student.technique.sample(t, student.metrics)

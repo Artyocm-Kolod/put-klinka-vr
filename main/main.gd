@@ -231,8 +231,8 @@ func available_modes() -> Array:
 		{"id": "lesson", "title": "Разбор техники", "enabled": true},
 		{"id": "suburi", "title": "Субури 素振り", "enabled": true},
 		{"id": "cutting", "title": "Рубка мишеней 試し斬り", "enabled": true},
-		{"id": "kata", "title": "Ката с партнёром — этап 5", "enabled": false},
-		{"id": "sparring", "title": "Спарринг с ИИ — этап 5", "enabled": false},
+		{"id": "kata", "title": "Ката с партнёром 形", "enabled": true},
+		{"id": "sparring", "title": "Спарринг с противником", "enabled": true},
 	]
 
 
@@ -245,6 +245,10 @@ func choose_mode(mode_id: String) -> void:
 			menu.show_screen(menu.suburi_screen)
 		"cutting":
 			menu.show_screen(menu.cutting_screen)
+		"kata":
+			menu.show_screen(menu.pairs_screen)
+		"sparring":
+			menu.show_screen(menu.sparring_screen)
 		_:
 			start_mode(mode_id)
 
@@ -259,6 +263,8 @@ func start_mode(mode_id: String) -> void:
 			_set_mode(SuburiMode.new())
 		"cutting":
 			_set_mode(CuttingMode.new())
+		"sparring":
+			_set_mode(SparringMode.new())
 
 
 ## Урок по технике. Если урок уже идёт — просто меняет технику.
@@ -269,6 +275,17 @@ func start_lesson(technique_id: String) -> void:
 		return
 	var m := LessonMode.new()
 	m.technique_id = technique_id
+	_set_mode(m)
+
+
+## Парная форма: ката, вадза, упражнение с глефой.
+func start_kata(form_id: String) -> void:
+	if mode is KataMode:
+		(mode as KataMode).open(form_id)
+		close_menu()
+		return
+	var m := KataMode.new()
+	m.form_id = form_id
 	_set_mode(m)
 
 
@@ -287,6 +304,23 @@ func open_suburi() -> void:
 func open_cutting() -> void:
 	open_menu()
 	menu.show_screen(menu.cutting_screen)
+
+
+func open_pairs(group: String) -> void:
+	open_menu()
+	menu.show_screen(menu.pairs_screen)
+	menu.show_screen(menu.pair_list.bind(group))
+
+
+func open_sparring() -> void:
+	open_menu()
+	menu.show_screen(menu.sparring_screen)
+
+
+## Оружие партнёра: своё, игрок его взять не может.
+func remove_weapon(w: Weapon) -> void:
+	mirror.untrack(w.mesh_instance)
+	w.queue_free()
 
 
 func _set_mode(m: GameMode) -> void:

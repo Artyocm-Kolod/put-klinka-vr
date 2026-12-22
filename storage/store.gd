@@ -156,6 +156,18 @@ func record_cutting(id: String, summary: Dictionary) -> void:
 	last["m"] = {"cuts": summary["cuts"], "misses": summary["misses"], "hasuji": snappedf(summary["hasuji"], 0.1), "weak": summary["weak_side"]}
 
 
+## Парная форма. В статистике — отдельно от техник, с приставкой pair/.
+func record_pair(id: String, score: float, speed: float) -> void:
+	record_attempt("pair/" + id, score, "center", {"speed": speed})
+	(data["history"].back() as Dictionary)["kind"] = "pair"
+
+
+## Бой: id — пара оружий, summary — итог SparringMode.
+func record_spar(id: String, summary: Dictionary) -> void:
+	record_attempt("spar/" + id, float(summary["score"]), "center", summary)
+	(data["history"].back() as Dictionary)["kind"] = "spar"
+
+
 func _add_side(s: Dictionary, side: String, count: int, score: float) -> void:
 	var rec: Array = s["side"][side]
 	var n := int(rec[0])

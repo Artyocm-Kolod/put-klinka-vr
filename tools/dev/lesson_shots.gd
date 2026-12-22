@@ -183,3 +183,65 @@ func _glaive() -> void:
 		await _wait(0.15)
 		app.menu.viewport.get_texture().get_image().save_png(out_dir.path_join(s[0] + ".png"))
 	app.close_menu()
+
+
+func _kata() -> void:
+	app.start_kata("kata_1")
+	await _wait(0.1)
+	var m := app.mode as KataMode
+	m.player.playing = false
+	m.player.time = 2.05
+	await _wait(0.15)
+	await _shot("k0_demo")
+	await bot.grab_sword()
+	bot.use_technique(m.form.shi)
+	m.set_state(KataMode.Stage.STEPS)
+	bot.follow = func() -> float: return m.session.t
+	await _wait(0.2)
+	await _shot("k1_steps")
+	side_cam.look_at_from_position(m.stage * Vector3(-2.6, 1.6, -0.6), m.stage * Vector3(0.0, 1.0, -0.9))
+	side_cam.make_current()
+	await bot.wait_for(func() -> bool: return m.session.index >= 2, 10.0)
+	await _shot("k2_side_evade")
+	app.rig.camera.make_current()
+	await bot.wait_for(func() -> bool: return m.session.finished, 14.0)
+	await _wait(0.1)
+	await _shot("k3_result")
+	m.panel.viewport.get_texture().get_image().save_png(out_dir.path_join("k4_panel.png"))
+	bot.follow = Callable()
+	app.open_menu()
+	for s in [["k5_menu", app.menu.pairs_screen], ["k6_list", app.menu.pair_list.bind("tachi")]]:
+		app.menu.show_screen(s[1])
+		await _wait(0.15)
+		app.menu.viewport.get_texture().get_image().save_png(out_dir.path_join(s[0] + ".png"))
+	app.close_menu()
+
+
+func _spar() -> void:
+	Store.set_setting("spar_level", 3)
+	for foe in ["katana", "glaive"]:
+		Store.set_setting("spar_foe", foe)
+		app.start_mode("sparring")
+		await _wait(0.1)
+		var m := app.mode as SparringMode
+		if m.held_weapon() == null:
+			await bot.grab_sword()
+		bot.use("chudan")
+		await bot.wait_for(func() -> bool: return m.phase == SparringMode.Phase.FIGHT, 6.0)
+		await _shot("p0_guard_" + foe)
+		await bot.wait_for(func() -> bool: return m.fighter.state == SparFighter.St.WINDUP and m.fighter.clock > m.fighter._hold * 0.8, 12.0)
+		await _shot("p1_windup_" + foe)
+		side_cam.look_at_from_position(m.stage * Vector3(-2.6, 1.6, -0.6), m.stage * Vector3(0.0, 1.0, -0.9))
+		side_cam.make_current()
+		await bot.wait_for(func() -> bool: return m.fighter.state == SparFighter.St.RECOVER, 6.0)
+		await _shot("p2_side_" + foe)
+		app.rig.camera.make_current()
+	var last := app.mode as SparringMode
+	await bot.press("by")
+	await _wait(0.1)
+	last.panel.viewport.get_texture().get_image().save_png(out_dir.path_join("p3_panel.png"))
+	app.open_menu()
+	app.menu.show_screen(app.menu.sparring_screen)
+	await _wait(0.15)
+	app.menu.viewport.get_texture().get_image().save_png(out_dir.path_join("p4_menu.png"))
+	app.close_menu()
