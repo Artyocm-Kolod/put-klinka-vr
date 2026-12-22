@@ -85,6 +85,7 @@ func _generate_all() -> void:
 	sounds["steel"] = _make_steel()
 	sounds["mat"] = _make_mat()
 	sounds["thud"] = _make_thud()
+	sounds["cut"] = _make_cut()
 	sounds["ui_click"] = _make_tone([1800.0], 0.04, 0.012, 0.35)
 	sounds["ui_ok"] = _make_chime([880.0, 1320.0], 0.09)
 	sounds["ui_bad"] = _make_tone([180.0, 240.0], 0.18, 0.08, 0.35)
@@ -164,6 +165,23 @@ func _make_mat() -> AudioStreamWAV:
 		var crunch := (noise[i] - lp) * (0.6 + 0.4 * sin(t * 900.0)) * exp(-t / 0.05)
 		var thump := sin(TAU * 140.0 * t) * exp(-t / 0.03) * 0.5
 		out[i] = (crunch + thump) * 0.8
+	return _to_wav(out)
+
+
+## Рез мата: сухой шорох соломы, который быстро темнеет, и глухой толчок.
+func _make_cut() -> AudioStreamWAV:
+	var n := int(RATE * 0.3)
+	var noise := _noise_seq(n, 57)
+	var out := PackedFloat32Array()
+	out.resize(n)
+	var lp := 0.0
+	var low := 0.0
+	for i in range(n):
+		var t := float(i) / RATE
+		lp += (noise[i] - lp) * lerpf(0.75, 0.2, minf(t / 0.12, 1.0))
+		low += (lp - low) * 0.12
+		var swish := (lp - low) * minf(t / 0.006, 1.0) * exp(-t / 0.07)
+		out[i] = (swish * 1.1 + sin(TAU * 110.0 * t) * exp(-t / 0.035) * 0.45) * 0.9
 	return _to_wav(out)
 
 

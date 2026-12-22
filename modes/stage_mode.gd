@@ -1,7 +1,7 @@
 class_name StageMode
 extends GameMode
-## Общее для урока и субури: ученик стоит в центре зала лицом вперёд, меч
-## ждёт его перед собой, если выпал — возвращается сам.
+## Общее для уроков, субури и рубки: ученик стоит в центре зала лицом вперёд,
+## оружие ждёт его перед собой, если выпало — возвращается само.
 
 const LOST_TIME := 1.5           # с, сколько меч лежит, прежде чем вернуться
 
@@ -9,6 +9,7 @@ var stage := Transform3D()       # точка ученика на полу, -Z �
 var spec: WeaponSpec
 var metrics: BodyMetrics
 var left_handed := false
+var weapon_kind := "katana"       # какое оружие нужно режиму: katana или glaive
 var _lost := 0.0
 
 
@@ -16,14 +17,14 @@ func enter(a: Node) -> void:
 	super.enter(a)
 	_load_setup()
 	place()
-	if held_katana() == null:
+	if held_weapon() == null:
 		offer_sword()
 
 
 func _load_setup() -> void:
 	metrics = app.get("metrics")
 	left_handed = Store.is_left_handed()
-	spec = WeaponSpec.make(str(Store.get_setting("katana_variant", "katana")))
+	spec = WeaponSpec.make(str(Store.get_setting("%s_variant" % weapon_kind, weapon_kind)))
 
 
 ## Поставить ученика в центр зала.
@@ -55,19 +56,23 @@ static func is_long_sword(w: Weapon) -> bool:
 	return w.spec.kind == "katana" and w.spec.id != "kodachi"
 
 
-## Катана, иайто или боккэн в руках ученика.
-func held_katana() -> Weapon:
+func suits(w: Weapon) -> bool:
+	return w.spec.kind == "glaive" if weapon_kind == "glaive" else is_long_sword(w)
+
+
+## Оружие в руках ученика, если оно подходит режиму.
+func held_weapon() -> Weapon:
 	var grab: GrabController = app.get("grab")
 	for s in [HandState.RIGHT, HandState.LEFT]:
 		var w := grab.weapon_in(s)
-		if w and is_long_sword(w):
+		if w and suits(w):
 			return w
 	return null
 
 
 func find_sword() -> Weapon:
 	for w: Weapon in app.get("weapons"):
-		if is_instance_valid(w) and is_long_sword(w):
+		if is_instance_valid(w) and suits(w):
 			return w
 	return null
 
@@ -78,6 +83,13 @@ func offer_sword() -> void:
 	if w == null or w.is_held():
 		return
 	var h := metrics.height
+	if weapon_kind == "glaive":
+		# древко лежит поперёк на уровне пояса, клинок со стороны слабой руки
+		var side := -1.0 if not left_handed else 1.0
+		var pole := Basis.looking_at(Vector3(side, 0.0, -0.25), Vector3.UP)
+		w.rest_at(stage * Transform3D(pole, Vector3(side * 0.62, h * 0.60, -0.62)))
+		_lost = 0.0
+		return
 	var x := 0.05 if not left_handed else -0.05
 	var b := Basis(Vector3.RIGHT, deg_to_rad(22.0))
 	w.rest_at(stage * Transform3D(b, Vector3(x, h * 0.66, -0.42)))
@@ -86,7 +98,7 @@ func offer_sword() -> void:
 
 ## true — меч в руках. Иначе следит, чтобы его было легко взять.
 func keep_sword(delta: float) -> Weapon:
-	var w := held_katana()
+	var w := held_weapon()
 	if w:
 		_lost = 0.0
 		return w

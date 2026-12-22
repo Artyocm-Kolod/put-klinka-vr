@@ -42,6 +42,19 @@ const MAX_PREDICT := 0.025       # с, упреждение цели между 
 const SLIDE_FRICTION := 4.0      # Н·с/м, трение ладони при ослабленном хвате
 const GRAVITY := Vector3(0.0, -9.8, 0.0)
 
+## Клинок режет: мишени его не держат. Решает режим рубки (BladeCutter).
+var pass_targets := false:
+	set(v):
+		if v != pass_targets:
+			pass_targets = v
+			_apply_target_mask()
+
+var pinned := false              # застряло в мишени: стоит, пока не выдернут
+var _pin := Transform3D()
+var _pin_time := 0.0
+const PIN_RELEASE := 0.17        # м, насколько увести руки, чтобы выдернуть
+const PIN_MAX := 1.5             # с
+
 var _contact_hold := 0.0
 var _rejoin := 0.0               # 0 — оружие ещё не в руках, 1 — жёстко в руках
 var _was_blocked := false        # возврат идёт после упора (а не после взятия)
@@ -94,6 +107,34 @@ func _set_layers(free: bool) -> void:
 	else:
 		collision_layer = Layers.PLAYER_WEAPON if owner_is_player else Layers.OPP_WEAPON
 		collision_mask = Layers.weapon_mask(owner_is_player)
+		_apply_target_mask()
+
+
+func _apply_target_mask() -> void:
+	if is_held() and owner_is_player:
+		collision_mask = (collision_mask & ~Layers.TARGET) if pass_targets else (collision_mask | Layers.TARGET)
+
+
+## Застрять в позе xform: оружие видно там, контур — на контроллере.
+func pin(xform: Transform3D) -> void:
+	pinned = true
+	_pin = xform
+	_pin_time = 0.0
+	_was_blocked = true
+	_rejoin = 0.0
+	global_transform = xform
+	linear_velocity = Vector3.ZERO
+	angular_velocity = Vector3.ZERO
+	sync_visual()
+
+
+func _update_pin(dt: float) -> void:
+	_pin_time += dt
+	var u := (spec.edge_u0 + spec.edge_u1) * 0.5
+	var away := (target_xform * spec.edge_point(u)).distance_to(_pin * spec.edge_point(u))
+	if away > PIN_RELEASE or _pin_time > PIN_MAX:
+		pinned = false
+	block_amount = clampf(away / PIN_RELEASE, 0.3, 1.0)
 
 
 ## Свободное оружие падает само, в руках тяжесть и трение воздуха выключены.
@@ -186,6 +227,8 @@ func detach_all() -> void:
 		# дальше оружие летит оттуда, где его видел игрок
 		global_transform = mesh_instance.global_transform
 	has_target = false
+	pinned = false
+	pass_targets = false
 	block_amount = 0.0
 	_set_free_dynamics(true)
 	if mesh_instance:
@@ -238,7 +281,7 @@ func sync_visual() -> void:
 	if not has_target or not is_held():
 		return
 	mesh_instance.top_level = true
-	mesh_instance.global_transform = global_transform.interpolate_with(target_xform, _rejoin)
+	mesh_instance.global_transform = _pin if pinned else global_transform.interpolate_with(target_xform, _rejoin)
 
 
 func is_blocked() -> bool:
@@ -264,6 +307,12 @@ func _integrate_forces(state: PhysicsDirectBodyState3D) -> void:
 
 func _follow_hands(state: PhysicsDirectBodyState3D) -> void:
 	var dt := state.step
+	if pinned:
+		_update_pin(dt)
+		state.transform = _pin
+		state.linear_velocity = Vector3.ZERO
+		state.angular_velocity = Vector3.ZERO
+		return
 	if _is_touching(state):
 		_contact_hold = CONTACT_HOLD
 		_rejoin = 0.0
@@ -350,7 +399,7 @@ func _target_com_velocity() -> Vector3:
 
 
 func _moves_with_hands() -> bool:
-	return has_target and is_held() and not is_blocked()
+	return has_target and is_held() and not is_blocked() and not pinned
 
 
 ## Поза, которую видит игрок.

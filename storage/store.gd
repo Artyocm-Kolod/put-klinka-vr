@@ -145,6 +145,17 @@ func record_suburi(id: String, summary: Dictionary) -> void:
 	h.back()["m"] = {"reps": summary["reps"], "clean": summary["clean"], "time": snappedf(summary["time"], 0.1), "weak": summary["weak_side"]}
 
 
+## Итог рубки: отдельная строка статистики на каждое упражнение и оружие.
+func record_cutting(id: String, summary: Dictionary) -> void:
+	record_attempt(id, float(summary["score"]))
+	var s := technique_stats(id)
+	for sd in summary["sides"]:
+		_add_side(s, sd, int(summary["sides"][sd]["reps"]), float(summary["sides"][sd]["score"]))
+	var last: Dictionary = data["history"].back()
+	last["kind"] = "cut"
+	last["m"] = {"cuts": summary["cuts"], "misses": summary["misses"], "hasuji": snappedf(summary["hasuji"], 0.1), "weak": summary["weak_side"]}
+
+
 func _add_side(s: Dictionary, side: String, count: int, score: float) -> void:
 	var rec: Array = s["side"][side]
 	var n := int(rec[0])

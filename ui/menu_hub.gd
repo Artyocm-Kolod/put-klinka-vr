@@ -133,6 +133,7 @@ func help_screen() -> Control:
 [b]Глефа[/b] — хват в любой точке древка. Курок при зажатом хвате ослабляет кисть: древко скользит через ладонь.
 [b]Урок[/b] — A или X: показ и пауза. B или Y: повторить самому. Встаньте в исходную стойку, дождитесь щелчка и бейте; оценка появится сама.
 [b]Субури[/b] — A или X: начать заново, B или Y: закончить раньше.
+[b]Рубка[/b] — A или X: новый мат, B или Y: закончить. Плашмя меч отскакивает, медленный удар застревает — отведите руки, чтобы выдернуть.
 [b]Меню[/b] — кнопка ≡ на левом контроллере или меню на запястье: поверните левое запястье к себе.
 [b]Луч[/b] — наведите контроллер на панель, курок — нажать, стик — прокрутка.
 [b]Поворот[/b] — стик неведущей руки (рывком на 45°).
@@ -236,6 +237,35 @@ func suburi_screen() -> Control:
 	v.add_child(_choice("Метроном", [[0, "Выключен"], [30, "30 в мин"], [40, "40 в мин"], [50, "50 в мин"], [60, "60 в мин"], [75, "75 в мин"], [90, "90 в мин"]], "suburi_bpm"))
 	v.add_child(_choice("Призрак", [[true, "Показывает"], [false, "Скрыт"]], "suburi_ghost"))
 	v.add_child(UIKit.button("Начать", func() -> void: app.call("start_mode", "suburi"), 78, 34))
+	_footer(v)
+	return v
+
+
+func cutting_screen() -> Control:
+	var v := UIKit.vbox(10)
+	v.add_child(UIKit.title("Рубка мишеней 試し斬り", "Мат режется, только если лезвие идёт точно и достаточно быстро"))
+	v.add_child(UIKit.selector("Оружие", [["katana", "Катана"], ["glaive", "Глефа"]], str(Store.get_setting("cut_weapon")), func(val: Variant) -> void:
+		Store.set_setting("cut_weapon", str(val))
+		if str(val) != "glaive" and str(Store.get_setting("cut_drill")) == "reach":
+			Store.set_setting("cut_drill", "free")
+		show_screen(cutting_screen, false)))
+	var drills := []
+	for k in CutDrill.TITLES:
+		if k != "reach" or str(Store.get_setting("cut_weapon")) == "glaive":
+			drills.append([k, CutDrill.TITLES[k]])
+	v.add_child(UIKit.selector("Упражнение", drills, str(Store.get_setting("cut_drill")), func(val: Variant) -> void:
+		Store.set_setting("cut_drill", str(val))
+		show_screen(cutting_screen, false)))
+	if str(Store.get_setting("cut_drill")) != "free":
+		v.add_child(_choice("Резов", [[6, "6"], [12, "12"], [18, "18"], [24, "24"]], "cut_count"))
+	var about := {
+		"free": "Рубите как хотите: программа называет линию, угол и чистоту каждого реза.",
+		"lines": "Стрелка показывает линию. Каждый рез — по новому мату.",
+		"combo": "Три реза подряд по одному мату, каждый ниже предыдущего.",
+		"reach": "Для глефы: мишени на уровне груди, у самых ног и на дальней дистанции.",
+	}
+	v.add_child(UIKit.rich(str(about[str(Store.get_setting("cut_drill"))]), 26))
+	v.add_child(UIKit.button("Начать", func() -> void: app.call("start_mode", "cutting"), 78, 34))
 	_footer(v)
 	return v
 

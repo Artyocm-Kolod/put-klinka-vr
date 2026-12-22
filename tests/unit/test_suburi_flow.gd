@@ -40,7 +40,7 @@ func test_suburi_session() -> void:
 	await wait_physics_frames(2)
 	var m := app.mode as SuburiMode
 	assert_not_null(m)
-	if m.held_katana() == null:
+	if m.held_weapon() == null:
 		await bot.grab_sword()
 	bot.use("naname_buri")
 	assert_true(await bot.wait_for(func() -> bool: return m.session.phase == SuburiSession.Phase.WORK, 6.0), "пошёл подход")

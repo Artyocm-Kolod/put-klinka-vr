@@ -230,7 +230,7 @@ func available_modes() -> Array:
 		{"id": "free", "title": "Свободная практика", "enabled": true},
 		{"id": "lesson", "title": "Разбор техники", "enabled": true},
 		{"id": "suburi", "title": "Субури 素振り", "enabled": true},
-		{"id": "cutting", "title": "Рубка мишеней — этап 3", "enabled": false},
+		{"id": "cutting", "title": "Рубка мишеней 試し斬り", "enabled": true},
 		{"id": "kata", "title": "Ката с партнёром — этап 5", "enabled": false},
 		{"id": "sparring", "title": "Спарринг с ИИ — этап 5", "enabled": false},
 	]
@@ -243,6 +243,8 @@ func choose_mode(mode_id: String) -> void:
 			menu.show_screen(menu.categories_screen)
 		"suburi":
 			menu.show_screen(menu.suburi_screen)
+		"cutting":
+			menu.show_screen(menu.cutting_screen)
 		_:
 			start_mode(mode_id)
 
@@ -255,6 +257,8 @@ func start_mode(mode_id: String) -> void:
 			_set_mode(CalibrationMode.new())
 		"suburi":
 			_set_mode(SuburiMode.new())
+		"cutting":
+			_set_mode(CuttingMode.new())
 
 
 ## Урок по технике. Если урок уже идёт — просто меняет технику.
@@ -278,6 +282,11 @@ func open_techniques(category: String) -> void:
 func open_suburi() -> void:
 	open_menu()
 	menu.show_screen(menu.suburi_screen)
+
+
+func open_cutting() -> void:
+	open_menu()
+	menu.show_screen(menu.cutting_screen)
 
 
 func _set_mode(m: GameMode) -> void:

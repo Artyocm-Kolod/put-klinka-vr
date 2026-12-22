@@ -57,7 +57,7 @@ func test_lesson_scores_a_real_swing() -> void:
 	assert_true(app.mode is LessonMode)
 	assert_eq(_lesson().state, LessonMode.Stage.DEMO)
 	await bot.grab_sword()
-	assert_not_null(_lesson().held_katana(), "меч в руках")
+	assert_not_null(_lesson().held_weapon(), "меч в руках")
 	bot.use("men")
 	await bot.press("by")
 	assert_eq(_lesson().state, LessonMode.Stage.TRY)
@@ -80,7 +80,7 @@ func test_lesson_scores_a_real_swing() -> void:
 func test_kamae_lesson() -> void:
 	app.start_lesson("jodan_left")
 	await wait_process_frames(2)
-	if _lesson().held_katana() == null:
+	if _lesson().held_weapon() == null:
 		await bot.grab_sword()
 	bot.use("jodan_left")
 	bot.t = bot.student.technique.duration()

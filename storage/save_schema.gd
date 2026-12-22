@@ -36,6 +36,9 @@ static func default_settings() -> Dictionary:
 		"suburi_rest": 20,
 		"suburi_bpm": 0,                # 0 — без метронома
 		"suburi_ghost": true,
+		"cut_weapon": "katana",
+		"cut_drill": "free",
+		"cut_count": 12,
 	}
 
 

@@ -173,6 +173,8 @@ func _on_weapon_contact(other: Object, point: Vector3, impulse: float, _u: float
 		var ow := other as Weapon
 		if ow.spec.material == "wood" or w.spec.material == "wood":
 			kind = "wood"
+	elif other and other.has_meta("sound"):
+		kind = str(other.get_meta("sound"))
 	elif other is StaticBody3D:
 		kind = "thud" if impulse < 1.0 else ("wood" if w.spec.material == "wood" else "steel")
 	if impulse > 0.08:

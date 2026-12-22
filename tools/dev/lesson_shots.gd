@@ -1,6 +1,6 @@
 extends Node
-## Снимки урока и субури глазами ученика (бот вместо шлема).
-## godot --path . --xr-mode off res://tools/dev/lesson_shots.tscn -- <папка>
+## Снимки режимов глазами ученика (бот вместо шлема).
+## godot --path . --xr-mode off res://tools/dev/lesson_shots.tscn -- <папка> [menus,lesson,suburi,cutting]
 
 var out_dir := "user://lesson"
 var app: Node3D
@@ -27,10 +27,50 @@ func _ready() -> void:
 	side_cam.fov = 75.0
 	add_child(side_cam)
 	await _wait(0.2)
-	await _menus()
-	await _lesson()
-	await _suburi()
+	var parts := args[1].split(",") if args.size() > 1 else PackedStringArray(["menus", "lesson", "suburi", "cutting"])
+	for p in parts:
+		await call("_" + p)
 	get_tree().quit()
+
+
+func _cutting() -> void:
+	Store.set_setting("cut_drill", "lines")
+	app.start_mode("cutting")
+	await _wait(0.1)
+	var m := app.mode as CuttingMode
+	await bot.grab_sword()
+	bot.use("kesa_giri_right")
+	bot.student.place = m.stage * Transform3D(Basis(), Vector3(0, 0, 0.32))
+	await _wait(0.1)
+	await _shot("c0_ready")
+	bot.perform()
+	await bot.wait_for(func() -> bool: return m.pieces.size() > 1)
+	await _wait(0.12)
+	await _shot("c1_cut")
+	side_cam.look_at_from_position(m.stage * Vector3(-1.5, 1.5, 0.1), m.stage * Vector3(0.0, 1.1, -1.1))
+	side_cam.make_current()
+	await _wait(0.12)
+	await _shot("c2_side")
+	app.rig.camera.make_current()
+	bot.student = null
+	for s in [HandState.LEFT, HandState.RIGHT]:
+		app.rig.get_hand(s).grip = 0.0
+	Store.set_setting("cut_weapon", "glaive")
+	Store.set_setting("cut_drill", "reach")
+	app.start_mode("cutting")
+	(app.mode as CuttingMode).drill.index = 1
+	(app.mode as CuttingMode).new_mat()
+	await _wait(0.2)
+	app.rig._pitch = -0.35
+	await _wait(0.05)
+	await _shot("c3_glaive_low")
+	app.rig._pitch = 0.0
+	app.menu.show_screen(app.menu.cutting_screen)
+	app.open_menu()
+	app.menu.show_screen(app.menu.cutting_screen)
+	await _wait(0.15)
+	app.menu.viewport.get_texture().get_image().save_png(out_dir.path_join("c4_menu.png"))
+	app.close_menu()
 
 
 func _wait(s: float) -> void:

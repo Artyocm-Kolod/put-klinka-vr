@@ -71,7 +71,7 @@ func perform() -> void:
 	playing = false
 	await get_tree().create_timer(0.8).timeout
 	playing = true
-	while t < student.technique.duration():
+	while student and t < student.technique.duration():
 		await get_tree().process_frame
 	playing = false
 
