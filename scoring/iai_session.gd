@@ -126,7 +126,8 @@ func _tick_motion(see: Dictionary, b: Dictionary) -> void:
 	var near := pose >= 0.3
 	if kind == "tsuka":
 		near = _tsuka_reached(see, b)
-	if _probe.stopped and near:
+	# рука дрогнула при смене хвата — ещё не удар: ждём, пока меч дойдёт до места
+	if _probe.stopped and near and (pose >= 0.6 or kind == "tsuka" or _hold > 0.8):
 		_finish(_judge(kind, c))
 	elif _hold > _patience():
 		_finish(_judge(kind, c) if _probe.seen else {"q": 0.0, "code": "", "note": "Движения не было"})

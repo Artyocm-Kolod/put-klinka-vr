@@ -65,26 +65,37 @@ func main_screen() -> Control:
 
 func weapon_screen() -> Control:
 	var v := UIKit.vbox(14)
-	v.add_child(UIKit.title("Оружие", "Возьмите оружие со стойки кнопкой хвата (grip)"))
+	v.add_child(UIKit.title("Оружие", "Наведите руку и зажмите хват — оружие прилетит в ладонь"))
 	var katana_opts := [
 		["katana", "Катана 刀"],
 		["iaito", "Иайто 居合刀"],
 		["bokken", "Боккэн 木刀"],
 	]
 	v.add_child(UIKit.selector("Меч на стойке", katana_opts, Store.get_setting("katana_variant", "katana"),
-		func(val: Variant) -> void: app.call("set_weapon_variant", "katana_variant", val)))
+		func(val: Variant) -> void: _set_variant("katana_variant", val)))
 	var glaive_opts := [
 		["glaive", "Глефа"],
 		["glaive_hook", "Глефа с крюком"],
 	]
 	v.add_child(UIKit.selector("Древковое", glaive_opts, Store.get_setting("glaive_variant", "glaive"),
-		func(val: Variant) -> void: app.call("set_weapon_variant", "glaive_variant", val)))
+		func(val: Variant) -> void: _set_variant("glaive_variant", val)))
 	var hall_opts := [["dojo", "Додзё 道場"], ["euro", "Европейский зал"]]
 	v.add_child(UIKit.selector("Зал", hall_opts, Store.get_setting("hall", "dojo"),
 		func(val: Variant) -> void: app.call("set_hall", val)))
+	var row := UIKit.hbox()
+	var stock: Array = app.get("weapons")
+	for i in range(stock.size()):
+		row.add_child(UIKit.button((stock[i] as Weapon).spec.title, func() -> void: app.call("bring_weapon", i), 60, 26))
+	v.add_child(UIKit.label("Подать мне:", 26, UITheme.TEXT_DIM))
+	v.add_child(row)
 	v.add_child(UIKit.button("Вернуть оружие на стойки", func() -> void: app.call("return_weapons"), 64, 28))
 	_footer(v)
 	return v
+
+
+func _set_variant(key: String, val: Variant) -> void:
+	app.call("set_weapon_variant", key, val)
+	show_screen(weapon_screen, false)        # названия на кнопках другие
 
 
 func settings_screen() -> Control:
@@ -109,6 +120,14 @@ func settings_screen() -> Control:
 		func(val: float) -> void: _apply_setting("volume_sfx", val), "%.0f%%", 100.0))
 	list.add_child(UIKit.selector("Зеркало", [[true, "Включено"], [false, "Выключено"]],
 		bool(Store.get_setting("mirror", true)), func(val: Variant) -> void: _apply_setting("mirror", bool(val))))
+	list.add_child(UIKit.selector("Ходьба стиком", [[0.0, "Выкл."], [1.0, "Медленно"], [1.6, "Обычно"], [2.6, "Быстро"]],
+		float(Store.get_setting("walk_speed", 1.6)), func(val: Variant) -> void: _apply_setting("walk_speed", float(val))))
+	list.add_child(UIKit.selector("Стик для ходьбы", [[false, "Левый"], [true, "Правый"]],
+		bool(Store.get_setting("swap_sticks", false)), func(val: Variant) -> void: _apply_setting("swap_sticks", bool(val))))
+	list.add_child(UIKit.selector("Затемнение на ходу", [[true, "Включено"], [false, "Выключено"]],
+		bool(Store.get_setting("walk_shade", true)), func(val: Variant) -> void: _apply_setting("walk_shade", bool(val))))
+	list.add_child(UIKit.selector("Брать издалека", [[true, "Включено"], [false, "Выключено"]],
+		bool(Store.get_setting("remote_grab", true)), func(val: Variant) -> void: _apply_setting("remote_grab", bool(val))))
 	list.add_child(UIKit.selector("Поворот стиком", [[true, "Рывком 45°"], [false, "Выключен"]],
 		bool(Store.get_setting("snap_turn", true)), func(val: Variant) -> void: _apply_setting("snap_turn", bool(val))))
 	list.add_child(UIKit.selector("Шаги в оценке ударов", [[true, "Учитывать"], [false, "Стою на месте"]],
@@ -135,10 +154,12 @@ func help_screen() -> Control:
 [b]Субури[/b] — A или X: начать заново, B или Y: закончить раньше.
 [b]Рубка[/b] — A или X: новый мат, B или Y: закончить. Плашмя меч отскакивает, медленный удар застревает — отведите руки, чтобы выдернуть.
 [b]Ката с партнёром[/b] — B или Y: начать или вернуться к показу, A или X: пауза, а в повторе — пропустить действие. Круг на полу показывает, где стоять.
+[b]Иай[/b] — правая рука берёт рукоять, левая — ножны у самого устья. Чтобы вложить меч, подведите остриё к устью. B или Y: начать, A или X: пропустить действие.
 [b]Спарринг[/b] — A или X: начать заново, B или Y: закончить. После удара держите остриё на противнике: без дзансина очко не засчитают.
 [b]Меню[/b] — кнопка ≡ на левом контроллере или меню на запястье: поверните левое запястье к себе.
 [b]Луч[/b] — наведите контроллер на панель, курок — нажать, стик — прокрутка.
-[b]Поворот[/b] — стик неведущей руки (рывком на 45°).
+[b]Взять издалека[/b] — наведите пустую руку на оружие. Оно подсветится; зажмите хват, и оно прилетит в ладонь. Ещё можно выбрать «Оружие» → «Подать мне».
+[b]Ходьба[/b] — левый стик: идёте туда, куда смотрите. [b]Поворот[/b] — правый стик, рывком на 45°. Поменять местами, ускорить или выключить можно в настройках.
 [b]Призрачный контур[/b] — показывает, где на самом деле ваш контроллер, когда оружие упёрлось.
 Безопасность: используется граница Guardian вашего Quest. Освободите место — размах катаны около 2 м, глефы — до 3 м."""
 	v.add_child(UIKit.rich(text, 26))

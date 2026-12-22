@@ -21,6 +21,10 @@ static func default_settings() -> Dictionary:
 		"hall": "dojo",                 # "dojo" или "euro"
 		"mirror": true,
 		"snap_turn": true,
+		"walk_speed": 1.6,              # м/с стиком, 0 — выключено
+		"walk_shade": true,             # затемнение по краям на ходу
+		"swap_sticks": false,           # ходьба правым стиком, поворот левым
+		"remote_grab": true,            # притягивать оружие издалека
 		"show_ghost": true,
 		"katana_variant": "katana",     # "katana", "bokken", "iaito"
 		"glaive_variant": "glaive",     # "glaive", "glaive_hook"

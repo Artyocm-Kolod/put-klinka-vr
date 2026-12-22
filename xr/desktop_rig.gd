@@ -99,6 +99,9 @@ func _process(delta: float) -> void:
 		hands[HandState.RIGHT].grip = 1.0 if _keys.get(KEY_E, false) else 0.0
 		hands[HandState.RIGHT].trigger = 1.0 if _keys.get(KEY_SPACE, false) else 0.0
 		hands[HandState.LEFT].menu = _keys.get(KEY_TAB, false)
+		hands[HandState.LEFT].stick = Vector2(
+			float(_keys.get(KEY_D, false)) - float(_keys.get(KEY_A, false)),
+			float(_keys.get(KEY_W, false)) - float(_keys.get(KEY_S, false)))
 	for i in range(2):
 		var h := hands[i]
 		if delta > 0.0:
@@ -110,7 +113,9 @@ func _process(delta: float) -> void:
 
 
 func place_player(spot: Vector3, forward: Vector3) -> void:
-	global_position = Vector3(spot.x, 0.0, spot.z)
+	# как в шлеме: над точкой оказывается голова, а не начало рига
+	var shift := spot - camera.global_position
+	global_position = Vector3(global_position.x + shift.x, 0.0, global_position.z + shift.z)
 	var f := forward
 	f.y = 0.0
 	_yaw = atan2(-f.x, -f.z)

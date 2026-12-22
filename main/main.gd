@@ -11,6 +11,8 @@ var mirror: VirtualMirror
 var menu: MenuHub
 var wrist: WristMenu
 var notice: Notice
+var remote: RemoteGrab
+var walk: Locomotion
 var lasers: Array[LaserPointer] = []
 var hand_visuals: Array[HandVisual] = []
 var metrics: BodyMetrics
@@ -98,6 +100,17 @@ func _build_player() -> void:
 	grab.name = "Grab"
 	add_child(grab)
 	grab.setup(rig.call("get_hand", HandState.LEFT), rig.call("get_hand", HandState.RIGHT))
+	remote = RemoteGrab.new()
+	remote.name = "RemoteGrab"
+	add_child(remote)
+	remote.setup(grab)
+	remote.allows = func(w: Weapon) -> bool: return mode == null or mode.allows_remote(w)
+	remote.busy = _points_at_ui
+	walk = Locomotion.new()
+	walk.name = "Walk"
+	add_child(walk)
+	walk.setup(rig, hall)
+	walk.blocked = func(side: int) -> bool: return _points_at_ui(side) or (mode != null and mode.blocks_menu())
 	for side in [HandState.LEFT, HandState.RIGHT]:
 		var hv := HandVisual.new()
 		hv.name = "Hand%d" % side
@@ -110,6 +123,10 @@ func _build_player() -> void:
 		add_child(lp)
 		lp.setup(rig.call("get_hand", side))
 		lasers.append(lp)
+
+
+func _points_at_ui(side: int) -> bool:
+	return side < lasers.size() and lasers[side].is_pointing_at_ui()
 
 
 ## Поставить игрока на его точку в зале. В VR смещается начало координат
@@ -187,6 +204,20 @@ func return_weapons(say := true) -> void:
 		show_notice("Оружие возвращено на стойки", 2.0)
 
 
+## Подать оружие прямо к рукам: оно висит перед игроком, пока не возьмут.
+func bring_weapon(index: int) -> void:
+	close_menu()
+	if mode is StageMode:
+		(mode as StageMode).offer_sword()
+		return
+	for side in [HandState.LEFT, HandState.RIGHT]:
+		grab.release(side)
+	var w := weapons[index]
+	var head: Transform3D = rig.call("head_xform")
+	var x := Transform3D(Basis.looking_at(BodyMetrics.head_forward(head), Vector3.UP), Vector3(head.origin.x, 0.0, head.origin.z))
+	w.rest_at(x * StageMode.offer_pose(w.spec, metrics.height, Store.is_left_handed()))
+
+
 func set_weapon_variant(key: String, val: Variant) -> void:
 	Store.set_setting(key, val)
 	_spawn_weapons()
@@ -216,6 +247,7 @@ func _rebuild_world() -> void:
 	for hv in hand_visuals:
 		mirror.track_hand(hv)
 	_place_rig()
+	walk.hall = hall
 	_spawn_weapons()
 	on_settings_changed()
 	if mode:
@@ -430,8 +462,11 @@ func show_notice(text: String, seconds := 3.0) -> void:
 func on_settings_changed() -> void:
 	metrics = Store.body_metrics()
 	grab.refresh_settings()
-	if rig is PlayerRig:
-		(rig as PlayerRig).snap_turn_enabled = bool(Store.get_setting("snap_turn", true))
+	walk.speed = float(Store.get_setting("walk_speed", 1.6))
+	walk.turn = bool(Store.get_setting("snap_turn", true))
+	walk.swapped = bool(Store.get_setting("swap_sticks", false))
+	walk.shade = bool(Store.get_setting("walk_shade", true))
+	remote.enabled = bool(Store.get_setting("remote_grab", true))
 	mirror.visible = bool(Store.get_setting("mirror", true))
 	mirror.set_process(mirror.visible)
 

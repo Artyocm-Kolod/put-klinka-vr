@@ -1,6 +1,6 @@
 extends Node
 ## Снимки режимов глазами ученика (бот вместо шлема).
-## godot --path . --xr-mode off res://tools/dev/lesson_shots.tscn -- <папка> [menus,lesson,suburi,cutting,glaive]
+## godot --path . --xr-mode off res://tools/dev/lesson_shots.tscn -- <папка> [menus,lesson,suburi,cutting,glaive,kata,spar,iai,reach]
 
 var out_dir := "user://lesson"
 var app: Node3D
@@ -244,4 +244,64 @@ func _spar() -> void:
 	app.menu.show_screen(app.menu.sparring_screen)
 	await _wait(0.15)
 	app.menu.viewport.get_texture().get_image().save_png(out_dir.path_join("p4_menu.png"))
+	app.close_menu()
+
+
+## Иай: показ, обнажение, ното — глазами ученика и со стороны.
+func _iai() -> void:
+	Store.set_setting("iai_speed", 1.0)
+	app.start_iai("seitei_05")
+	var m := app.mode as IaiMode
+	for x in [["demo0", 1.0], ["demo1", 2.62], ["demo2", 8.0]]:
+		m.player.time = float(x[1])
+		m.player.playing = false
+		await _wait(0.15)
+		await _shot("i_" + str(x[0]))
+	bot.use_iai(m.iai)
+	m.set_state(FormMode.Stage.FLOW)
+	var clock := [0.0]
+	bot.follow = func() -> float:
+		clock[0] = minf(clock[0] + get_process_delta_time(), float(m.session.beat()["t1"]))
+		return clock[0]
+	for x in [["ready", 0.6], ["pull", 2.25], ["cut", 2.68], ["noto", 7.3], ["push", 8.3]]:
+		await bot.wait_for(func() -> bool: return float(clock[0]) >= float(x[1]), 12.0)
+		await _shot("i_" + str(x[0]))
+		var at := m.metrics.body_frame(m.head())
+		side_cam.look_at_from_position(at * Vector3(-1.1, 0.25, -1.25), at * Vector3(0.0, -0.25, 0.0))
+		side_cam.make_current()
+		await _shot("i_" + str(x[0]) + "_side")
+		app.rig.camera.make_current()
+	bot.follow = Callable()
+	bot.student = null
+
+
+## Оружие издалека: подсветка, полёт, меню оружия и новые экраны.
+func _reach() -> void:
+	for s in [HandState.LEFT, HandState.RIGHT]:
+		app.rig.get_hand(s).grip = 0.0
+	app.start_mode("free")
+	await _wait(0.2)
+	var pole: Weapon = app.weapons[3]
+	var eye: Vector3 = app.rig.head_xform().origin
+	var from := eye + Vector3(0.18, -0.35, -0.35)
+	var mid := pole.pose() * WeaponSpec.point_at(-0.6)
+	app.rig.set_hand_xform(HandState.LEFT, Transform3D(Basis(), eye + Vector3(-0.2, -0.6, -0.2)))
+	app.rig.set_hand_xform(HandState.RIGHT, Transform3D(Basis.looking_at(mid - from, Vector3.UP), from))
+	await _wait(0.2)
+	await _shot("r_aim")
+	app.rig.get_hand(HandState.RIGHT).grip = 1.0
+	await _wait(0.6)
+	app.rig.set_hand_xform(HandState.RIGHT, Transform3D(Basis(Vector3.RIGHT, 0.5), from))
+	await _wait(0.1)
+	await _shot("r_held")
+	app.rig.get_hand(HandState.LEFT).stick = Vector2(0, -1)
+	await _wait(0.5)
+	await _shot("r_walk")
+	app.rig.get_hand(HandState.LEFT).stick = Vector2.ZERO
+	app.rig.get_hand(HandState.RIGHT).grip = 0.0
+	app.open_menu()
+	for s in [["weapon", app.menu.weapon_screen], ["settings", app.menu.settings_screen], ["iai", app.menu.iai_screen], ["iai_list", app.menu.iai_list.bind("seitei")]]:
+		app.menu.show_screen(s[1])
+		await _wait(0.3)
+		app.menu.viewport.get_texture().get_image().save_png(out_dir.path_join("r_menu_" + str(s[0]) + ".png"))
 	app.close_menu()

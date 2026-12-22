@@ -59,8 +59,9 @@ func test_suburi_session() -> void:
 
 
 func test_back_to_free_practice() -> void:
+	bot.student = null               # иначе бот продолжит вести голову
 	app.start_mode("free")
 	await wait_physics_frames(2)
-	assert_almost_eq(app.rig.global_position.z, app.hall.player_spot.z, 0.01)
+	assert_almost_eq(app.rig.head_xform().origin.z, app.hall.player_spot.z, 0.01)
 	for w in app.weapons:
 		assert_true(w.freeze, "оружие на стойках")

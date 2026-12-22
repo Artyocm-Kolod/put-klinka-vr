@@ -61,6 +61,11 @@ func suits(w: Weapon) -> bool:
 	return w.spec.kind == "glaive" if weapon_kind == "glaive" else is_long_sword(w)
 
 
+## На стойках лежит и лишнее для этого режима — его не притягиваем.
+func allows_remote(w: Weapon) -> bool:
+	return suits(w)
+
+
 ## Оружие в руках ученика, если оно подходит режиму.
 func held_weapon() -> Weapon:
 	var grab: GrabController = app.get("grab")
@@ -109,18 +114,17 @@ func offer_sword() -> void:
 	var w := find_sword()
 	if w == null or w.is_held():
 		return
-	var h := metrics.height
-	if weapon_kind == "glaive":
-		# древко лежит поперёк на уровне пояса, клинок со стороны слабой руки
-		var side := -1.0 if not left_handed else 1.0
-		var pole := Basis.looking_at(Vector3(side, 0.0, -0.25), Vector3.UP)
-		w.rest_at(stage * Transform3D(pole, Vector3(side * 0.62, h * 0.60, -0.62)))
-		_lost = 0.0
-		return
-	var x := 0.05 if not left_handed else -0.05
-	var b := Basis(Vector3.RIGHT, deg_to_rad(22.0))
-	w.rest_at(stage * Transform3D(b, Vector3(x, h * 0.66, -0.42)))
+	w.rest_at(stage * offer_pose(w.spec, metrics.height, left_handed))
 	_lost = 0.0
+
+
+## Поза оружия, поданного ученику, от точки на полу под ним.
+static func offer_pose(s: WeaponSpec, h: float, left := false) -> Transform3D:
+	var side := 1.0 if left else -1.0
+	if s.free_grip:
+		# древко лежит поперёк на уровне пояса, клинок со стороны слабой руки
+		return Transform3D(Basis.looking_at(Vector3(side, 0.0, -0.25), Vector3.UP), Vector3(side * 0.62, h * 0.60, -0.62))
+	return Transform3D(Basis(Vector3.RIGHT, deg_to_rad(22.0)), Vector3(-0.05 * side, h * 0.66, -0.42))
 
 
 ## true — меч в руках. Иначе следит, чтобы его было легко взять.

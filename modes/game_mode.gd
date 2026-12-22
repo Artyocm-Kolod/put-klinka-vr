@@ -32,6 +32,11 @@ func world_changed() -> void:
 	refresh()
 
 
+## Можно ли притянуть это оружие издалека.
+func allows_remote(_w: Weapon) -> bool:
+	return true
+
+
 ## Мода хочет, чтобы главное меню не открывалось поверх неё (калибровка).
 func blocks_menu() -> bool:
 	return false

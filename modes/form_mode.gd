@@ -175,6 +175,7 @@ func _read_buttons() -> void:
 		if state == Stage.DEMO:
 			player.toggle()
 		elif session.finished:
+			place()                  # в тесной комнате не надо отходить назад самому
 			set_state(state)
 		else:
 			session.skip()
@@ -371,7 +372,7 @@ func _update_panel() -> void:
 			out += "Ошибок нет. Попробуйте быстрее.\n"
 		for e in errs:
 			out += "• %s\n   %s\n" % [e["note"], e["say"]]
-		out += "\nВернитесь в круг — форма начнётся снова.\n"
+		out += "\nНажмите A — вы вернётесь в начало, и форма пойдёт снова. Или встаньте в круг сами.\n"
 	elif state == Stage.DEMO:
 		out += "%s\n\n" % form.data["summary"]
 		for h in form.data["hints"]:

@@ -262,6 +262,14 @@ func rest_at(xform: Transform3D) -> void:
 	collision_mask = 0
 
 
+## Снова свободно падает: после rest_at.
+func let_go() -> void:
+	freeze = false
+	sleeping = false
+	_set_free_dynamics(true)
+	_set_layers(true)
+
+
 ## Поза от рук на текущий кадр. teleported — игрока перенесли (поворот рывком):
 ## тело ставится в цель сразу, а не летит через зал.
 func set_target(xform: Transform3D, lin_vel: Vector3, ang_vel: Vector3, g: HandFollow.Gains, slide := false, teleported := false) -> void:

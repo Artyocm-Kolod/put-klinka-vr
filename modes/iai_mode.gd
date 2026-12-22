@@ -83,9 +83,15 @@ func _wear() -> void:
 	var grab: GrabController = app.get("grab")
 	grab.guides[_sword] = _guide
 	grab.veto = _wants_saya
+	_sheathe()
+
+
+## Меч в ножны, руки свободны: начало любой формы.
+func _sheathe() -> void:
 	_hold = false
-	if _sword.is_held():
-		saya.state = Saya.St.OUT
+	for s in [HandState.LEFT, HandState.RIGHT]:
+		(app.get("grab") as GrabController).release(s)
+	saya.insert()
 	_carry(0.0)
 
 
@@ -102,8 +108,18 @@ func _saya_hand() -> int:
 func _wants_saya(side: int, h: HandState) -> bool:
 	if side != _saya_hand() or not saya.can_hold(h.xform.origin):
 		return false
+	if saya.state == Saya.St.IN or _saya_hand_due():
+		return true
 	var hilt := _sword.pose() * WeaponSpec.point_at(-0.20)
-	return saya.state == Saya.St.IN or h.xform.origin.distance_to(saya.frame.origin) < h.xform.origin.distance_to(hilt)
+	return h.xform.origin.distance_to(saya.frame.origin) < h.xform.origin.distance_to(hilt)
+
+
+## Форма ждёт левую руку на ножнах (тибури, ното): конец рукояти в этот миг
+## бывает к ней ближе, чем устье, и по расстоянию не угадать.
+func _saya_hand_due() -> bool:
+	if state == Stage.DEMO or session == null or session.finished:
+		return false
+	return not form.me.sample(float(session.beat()["t1"]), metrics).on_weapon[_saya_hand()]
 
 
 func _update_saya(delta: float) -> void:
@@ -136,6 +152,11 @@ func _carry(delta: float) -> void:
 	_saya_node.global_transform = saya.frame
 	if saya.state == Saya.St.IN:
 		_sword.rest_at(x)
+
+
+## Меч в ножнах берут рукой, а упавший сам вернётся на пояс.
+func allows_remote(_w: Weapon) -> bool:
+	return false
 
 
 func offer_sword() -> void:
@@ -188,6 +209,8 @@ func _add_seen(see: Dictionary, _w: Weapon, _inv: Transform3D) -> void:
 func set_state(s: Stage) -> void:
 	super.set_state(s)
 	_pending = {}
+	if s != Stage.DEMO and saya.state == Saya.St.OUT:
+		_sheathe()
 	if _saya_ghost:
 		_saya_ghost.visible = s == Stage.DEMO
 
@@ -219,7 +242,7 @@ func demo_place() -> Transform3D:
 
 
 func _show_demo(_delta: float) -> void:
-	_saya_ghost.transform = Saya.reference(iai, player.time, metrics)
+	_saya_ghost.transform = Saya.pose_in_form(iai, player.time, metrics)
 	_show_teki(demo_place(), player.time)
 
 
@@ -252,7 +275,7 @@ func _build_teki() -> void:
 		var b := Mannequin.new()
 		app.add_child(b)
 		b.setup(metrics, Mannequin.Style.GHOST)
-		b.tint(Color(1.0, 0.45, 0.35, 0.16))
+		b.tint(Color(1.0, 0.45, 0.35, 0.10))
 		_teki.append(b)
 
 
@@ -274,7 +297,7 @@ func _show_teki(base: Transform3D, t: float) -> void:
 # --- Панель -------------------------------------------------------------------------------
 
 func _extra_rows(v: VBoxContainer) -> void:
-	v.add_child(UIKit.selector("Показ", VIEWS, str(_setting("view", "side")),
+	v.add_child(UIKit.selector("Вид показа", VIEWS, str(_setting("view", "side")),
 		func(val: Variant) -> void: Store.set_setting("iai_view", str(val))))
 	var row := UIKit.hbox()
 	for b in [["Ножны выше", "up", 2.0], ["ниже", "up", -2.0], ["ближе", "side", -2.0], ["дальше", "side", 2.0]]:

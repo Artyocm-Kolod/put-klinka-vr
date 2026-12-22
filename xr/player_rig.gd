@@ -1,14 +1,12 @@
 class_name PlayerRig
 extends XROrigin3D
 ## Риг игрока в VR: камера, два контроллера (позы grip и aim), чтение кнопок
-## в HandState, вибрация, поворот рывком, перецентровка.
+## в HandState, вибрация, поворот, перецентровка. Стики читает Locomotion.
 
 var camera: XRCamera3D
 var grip_nodes: Array[XRController3D] = []
 var aim_nodes: Array[XRController3D] = []
 var hands: Array[HandState] = [HandState.new(HandState.LEFT), HandState.new(HandState.RIGHT)]
-var snap_turn_enabled := true
-var _turn_latched := false
 var _prev_local: Array = [null, null]   # поза контроллера в осях рига, прошлый кадр
 
 
@@ -98,7 +96,6 @@ func _process(delta: float) -> void:
 		h.stick_click = g.is_button_pressed(&"primary_click")
 		h.update_edges()
 	_send_haptics()
-	_snap_turn()
 
 
 func _send_haptics() -> void:
@@ -107,19 +104,6 @@ func _send_haptics() -> void:
 		if h.haptic_amp > 0.01:
 			grip_nodes[side].trigger_haptic_pulse(&"haptic", h.haptic_freq, clampf(h.haptic_amp, 0.0, 1.0), maxf(h.haptic_dur, 0.01), 0.0)
 		h.haptic_amp = 0.0
-
-
-func _snap_turn() -> void:
-	if not snap_turn_enabled:
-		return
-	# поворот — стиком неведущей руки, чтобы не мешать работе оружием
-	var side := HandState.LEFT if not Store.is_left_handed() else HandState.RIGHT
-	var x := hands[side].stick.x
-	if absf(x) > 0.75 and not _turn_latched:
-		_turn_latched = true
-		rotate_around_head(-signf(x) * deg_to_rad(45.0))
-	elif absf(x) < 0.3:
-		_turn_latched = false
 
 
 func rotate_around_head(angle: float) -> void:

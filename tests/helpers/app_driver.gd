@@ -8,6 +8,9 @@ var student: TestStudent
 var t := 0.0
 var playing := false
 var _last_u := {}
+var iai := false                 # свободная рука держит ножны, меч берётся из них
+var _role := {}                  # сторона -> что держит: меч, ножны, ничего
+var _pause := {}
 var follow := Callable()         # чужие часы: функция, дающая время техники
 
 
@@ -40,7 +43,16 @@ func _use(s: TestStudent, props: Dictionary) -> void:
 		student.set(k, props[k])
 	t = 0.0
 	playing = false
+	iai = false
 	_last_u = {}
+
+
+## Форма иай: руки сами берут рукоять и ножны, когда этого требует эталон.
+func use_iai(form: IaiForm) -> void:
+	use_technique(form.me)
+	iai = true
+	_role = {}
+	_pause = {}
 
 
 ## Взять меч обеими руками: руки приходят к мечу, а не наоборот.
@@ -91,6 +103,9 @@ func _process(delta: float) -> void:
 	app.rig.camera.global_position = (x[1] as Transform3D).origin
 	var w: Transform3D = x[0]
 	var glaive := student.technique.weapon == "glaive"
+	if iai:
+		_iai_hands(p, w)
+		return
 	for side in [HandState.LEFT, HandState.RIGHT]:
 		var u: float = p.grips.get(side, _home(student.technique.weapon, side))
 		var h := Transform3D(w.basis, w * WeaponSpec.point_at(u))
@@ -103,6 +118,22 @@ func _process(delta: float) -> void:
 			_last_u[side] = u
 			if not on:
 				h = student.place * (p.hands[side] as Transform3D)
+		app.rig.set_hand_xform(side, h)
+
+
+func _iai_hands(p: Technique.Pose, w: Transform3D) -> void:
+	var koi := HandState.RIGHT if Store.is_left_handed() else HandState.LEFT
+	for side in [HandState.LEFT, HandState.RIGHT]:
+		var role := "меч" if p.on_weapon[side] else ("ножны" if side == koi else "")
+		if role != _role.get(side):
+			_role[side] = role
+			_pause[side] = 2         # разжать кулак и взять другое
+		_pause[side] = maxi(int(_pause[side]) - 1, 0)
+		var h: Transform3D = student.place * (p.hands[side] as Transform3D)
+		var ready: bool = role == "меч" or role == "ножны" and ((app.mode as IaiMode)._hold or (app.mode as IaiMode).saya.can_hold(h.origin))
+		(app.rig.get_hand(side) as HandState).grip = 1.0 if ready and _pause[side] == 0 else 0.0
+		if role == "меч":
+			h = Transform3D(w.basis, w * WeaponSpec.point_at(p.grips[side]))
 		app.rig.set_hand_xform(side, h)
 
 

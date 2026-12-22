@@ -25,7 +25,8 @@ const ENTER_ANGLE := 86.0        # градусы между мечом и но�
 const ENTER_SPEED := 1.6         # м/с: быстрый взмах мимо устья — не ното
 const ALIGN_NEAR := 0.30         # м от острия до устья: ножны поворачиваются навстречу
 const SLACK := 0.02              # м, меч считается вынутым чуть раньше острия
-const REGRAB := 0.06             # м, запас, чтобы вложенное остриё не выскочило сразу
+const REGRAB := 0.16             # м, запас, чтобы вложенное остриё не выскочило сразу
+const MEET := 0.12               # м, насколько ножны сами двигаются к острию
 const FREE_OUT := 0.55           # м: дальше клинок уже можно вырвать вбок
 const FREE_TILT := 32.0          # градусы
 const SCRAPE := 28.0             # градусы: дальше меч скребёт ножны
@@ -62,6 +63,8 @@ var _entry := 0.0
 var _was_closed := true
 var _roll := 0.0
 var _entered := false            # меч вошёл и ещё не продвинулся вглубь
+var _entry_at := 0.0             # м от рукояти до устья в этот миг
+var _frame_gap := Transform3D()  # ножны плавно переходят к новой опоре
 
 static var _spec: WeaponSpec
 
@@ -78,6 +81,7 @@ func insert() -> void:
 	state = St.IN
 	out = 0.0
 	_fade = 0.0
+	_frame_gap = Transform3D.IDENTITY
 	_clear = false
 	_entered = false
 	_was_closed = true
@@ -115,7 +119,7 @@ static func frame_for(pose: Transform3D, o: float) -> Transform3D:
 
 ## Ножны в эталоне в момент t: пока клинок внутри — по мечу, дальше — у
 ## левой руки или на поясе. Для показа; осей две: пол и направление формы.
-static func reference(form: IaiForm, t: float, metrics: BodyMetrics) -> Transform3D:
+static func pose_in_form(form: IaiForm, t: float, metrics: BodyMetrics) -> Transform3D:
 	var p := form.me.sample(t, metrics)
 	var side := HandState.RIGHT if form.is_mirrored else HandState.LEFT
 	var home := Transform3D(p.facing, p.root.origin) * rest_local(metrics, form.is_mirrored)
@@ -142,7 +146,7 @@ func update(body: Transform3D, hold: Variant, dt: float) -> void:
 		_yaw = want
 		_has_yaw = true
 	var off := wrapf(want - _yaw, -PI, PI)
-	if absf(off) > YAW_DEAD:
+	if absf(off) > YAW_DEAD + 0.01:
 		_yaw = rotate_toward(_yaw, want - signf(off) * YAW_DEAD, YAW_SPEED * dt)
 	elif not held:
 		_yaw = rotate_toward(_yaw, want, 0.8 * dt)
@@ -173,16 +177,21 @@ func can_hold(p: Vector3) -> bool:
 ## target — куда меч ведут руки. Возвращает, где меч на самом деле.
 func solve(target: Transform3D, dt: float) -> Transform3D:
 	var was := state
+	var held_at := frame
 	if state == St.IN:
 		_follow(target, dt)
 	else:
 		_meet(target, dt)
 		_try_enter(target, dt)
+	if state != was and state == St.IN:
+		_follow(target, dt)
+		_frame_gap = frame.affine_inverse() * held_at
+	_fade = 1.0 if state != was else move_toward(_fade, 0.0, dt / BLEND)
+	if state == St.IN and _fade > 0.0:
+		frame = frame * Transform3D.IDENTITY.interpolate_with(_frame_gap, smoothstep(0.0, 1.0, _fade))
 	var base := pulled(frame, out) if state == St.IN else target
 	if state != was:
 		_gap = base.affine_inverse() * _pose
-		_fade = 1.0
-	_fade = move_toward(_fade, 0.0, dt / BLEND)
 	_pose = base * Transform3D.IDENTITY.interpolate_with(_gap, smoothstep(0.0, 1.0, _fade)) if _fade > 0.0 else base
 	return _pose
 
@@ -225,18 +234,20 @@ func _mouth(axis: Vector3) -> Vector3:
 ## Меч снаружи: ножны в покое, но у самого острия поворачиваются ему навстречу.
 func _meet(target: Transform3D, dt: float) -> void:
 	var near := 0.0
+	var tip := target * _spec.blade_center(LENGTH)
 	if _clear:
-		var d := (target * _spec.blade_center(LENGTH)).distance_to(rest.origin)
-		near = smoothstep(ALIGN_NEAR, ENTER_NEAR, d)
+		near = smoothstep(ALIGN_NEAR, ENTER_NEAR, tip.distance_to(rest.origin))
 	if near <= 0.0:
 		_relax(dt)
 		return
 	var z0 := rest.basis.z
-	var axis := z0.slerp(_axis_to(target), near).normalized()
+	var swing := z0.angle_to(target.basis.z)
+	var axis := z0.slerp(target.basis.z.normalized(), near * minf(1.0, deg_to_rad(MAX_SWING) / maxf(swing, 0.01))).normalized()
 	_roll = _wanted_roll(target, axis) * near
 	var up := Vector3.UP.slide(axis).normalized().rotated(axis, _roll)
 	var goal := Technique._frame(-axis, up)
-	frame = Transform3D(frame.basis.orthonormalized().slerp(goal, 1.0 - exp(-dt / 0.05)), _mouth(axis))
+	frame = Transform3D(frame.basis.orthonormalized().slerp(goal, 1.0 - exp(-dt / 0.05)),
+		rest.origin + (tip - rest.origin).limit_length(MEET) * near * (1.0 - _hold_k))
 
 
 func _follow(target: Transform3D, dt: float) -> void:
@@ -258,11 +269,11 @@ func _follow(target: Transform3D, dt: float) -> void:
 		_scrape = maxf(_scrape, tilt)
 	if out > CLOSED * 3.0:
 		_was_closed = false
-	if out < LENGTH - 0.12:
+	if out < LENGTH * 0.5:
 		_entered = false
 	# рука ушла дальше длины клинка — в ножнах его уже нет; последнюю часть
 	# можно вырвать и вбок, это слышно и видно в оценке
-	var gone := target.origin.distance_to(mouth) >= (LENGTH + REGRAB if _entered else full_length())
+	var gone := target.origin.distance_to(mouth) >= (maxf(_entry_at, LENGTH) + REGRAB if _entered else full_length())
 	if gone or (out > FREE_OUT and tilt > FREE_TILT and not _entered):
 		state = St.OUT
 		_tip = Vector3.INF
@@ -291,7 +302,7 @@ func _wanted_roll(target: Transform3D, axis: Vector3) -> float:
 
 func _try_enter(target: Transform3D, dt: float) -> void:
 	var tip := target * _spec.blade_center(LENGTH)
-	var d := tip.distance_to(frame.origin)
+	var d := tip.distance_to(rest.origin)
 	var pace := tip.distance_to(_tip) / maxf(dt, 1e-4) if _tip.is_finite() else INF
 	_tip = tip
 	if d > ALIGN_NEAR:
@@ -306,6 +317,7 @@ func _try_enter(target: Transform3D, dt: float) -> void:
 	state = St.IN
 	out = LENGTH - 0.005
 	_entered = true
+	_entry_at = target.origin.distance_to(rest.origin)
 	_entry = angle
 	_scrape = 0.0
 	_speed = 0.0

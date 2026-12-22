@@ -25,7 +25,7 @@ func enter(a: Node) -> void:
 	var hall: Hall = app.get("hall")
 	_info.position = Vector3(hall.mirror_x1 + 0.55, 1.9, hall.z_min + 0.05)
 	app.add_child(_info)
-	app.call("show_notice", "Свободная практика. Возьмите меч со стойки справа.", 4.0)
+	app.call("show_notice", "Свободная практика. Наведите руку на оружие и зажмите хват.", 4.0)
 
 
 func exit() -> void:
